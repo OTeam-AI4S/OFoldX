@@ -78,6 +78,7 @@ package-data.ofoldx = [
   "reference/*/README.md",
   "licenses/*.md",
   "models/*/README*.md",
+  "models/odesign/reference.json",
   "modules/*/README.md",
   "py.typed",
 ]
