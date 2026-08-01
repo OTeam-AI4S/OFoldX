@@ -19,6 +19,8 @@
 # For additional terms and clarifications, please refer to our License FAQ at:
 # <https://ofoldx.valtech.ai/about/license-faq/>.
 
+r"""Behavior of ofoldx.models.auto."""
+
 from __future__ import annotations
 
 from pathlib import Path
@@ -31,6 +33,13 @@ from ofoldx.models import MODELS, AutoModel, AutoProcessor
 
 
 class TestAutoModel:
+    def test_builtin_from_config(self) -> None:
+        from ofoldx.models.proteinmpnn import ProteinMpnnConfig, ProteinMpnnModel
+
+        model = AutoModel(ProteinMpnnConfig())
+        assert isinstance(model, ProteinMpnnModel)
+        assert model.training
+
     def test_custom_repository_registration(self, tmp_path: Path, repository_model, repository_processor) -> None:
         default_model = type(repository_model)
 
@@ -92,6 +101,16 @@ class TestAutoModel:
         assert model.backend == "eager"
         assert not model.training
 
+    def test_resolved_snapshot_keyword(self, tmp_path: Path, repository_model, repository_processor) -> None:
+        save_model(tmp_path, model=repository_model, processor=repository_processor)
+        snapshot = resolve_repository(tmp_path)
+
+        model = AutoModel.from_pretrained(pretrained_model_name_or_path=snapshot)
+
+        assert type(model) is type(repository_model)
+        assert not model.training
+        torch.testing.assert_close(model.state_dict(), repository_model.state_dict())
+
 
 class TestAutoProcessor:
     @pytest.mark.parametrize("factory", [AutoProcessor, AutoProcessor.from_pretrained])
@@ -105,16 +124,11 @@ class TestAutoProcessor:
         assert processor.device == torch.device("cpu")
         assert processor.dtype == torch.float32
 
+    def test_resolved_snapshot_keyword(self, tmp_path: Path, repository_model, repository_processor) -> None:
+        save_model(tmp_path, model=repository_model, processor=repository_processor)
+        snapshot = resolve_repository(tmp_path)
 
-def test_hf_keyword_and_resolved_snapshot(tmp_path: Path, repository_model, repository_processor) -> None:
-    save_model(tmp_path, model=repository_model, processor=repository_processor)
-    snapshot = resolve_repository(tmp_path)
+        processor = AutoProcessor.from_pretrained(pretrained_model_name_or_path=snapshot)
 
-    model = AutoModel.from_pretrained(pretrained_model_name_or_path=snapshot)
-    processor = AutoProcessor.from_pretrained(pretrained_model_name_or_path=snapshot)
-
-    assert type(model) is type(repository_model)
-    assert not model.training
-    torch.testing.assert_close(model.state_dict(), repository_model.state_dict())
-    assert type(processor) is type(repository_processor)
-    assert dict(processor.config) == dict(repository_processor.config)
+        assert type(processor) is type(repository_processor)
+        assert dict(processor.config) == dict(repository_processor.config)
