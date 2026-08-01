@@ -58,9 +58,6 @@ from ofoldx.models.ofoldna import OFoldNAProcessor
 from ofoldx.models.opendde1 import OpenDDE1Processor
 from ofoldx.models.opendde2 import OpenDDE2Processor
 from ofoldx.models.openfold3 import OpenFold3Processor
-from ofoldx.models.protenix import ProtenixProcessor
-from ofoldx.models.rosettafold3 import RosettaFold3Processor
-from ofoldx.models.rosettafoldaa import RosettaFoldAAProcessor
 from ofoldx.models.preparation import (
     ConformerSource,
     GatingPolicy,
@@ -75,6 +72,10 @@ from ofoldx.models.preparation import (
     symmetry_rotations,
     tfg_features,
 )
+from ofoldx.models.protenix import ProtenixProcessor
+from ofoldx.models.pxdesign import PxDesignProcessor, from_binder
+from ofoldx.models.rosettafold3 import RosettaFold3Processor
+from ofoldx.models.rosettafoldaa import RosettaFoldAAProcessor
 from ofoldx.provenance import Basis, Resolution, SubjectKind, state
 from tests.chemistry.builders import make_items
 
@@ -317,6 +318,7 @@ class TestReferenceInputs:
             pytest.param(OpenDDE1Processor, False, id="opendde1"),
             pytest.param(OpenDDE2Processor, False, id="opendde2"),
             pytest.param(ProtenixProcessor, False, id="protenix"),
+            pytest.param(PxDesignProcessor, False, id="pxdesign"),
         ],
     )
     def test_unknown_ligand_element(self, peptide, processor, retained):
@@ -325,6 +327,11 @@ class TestReferenceInputs:
         target = rebuilt(
             structure, atomic_number=(start, 0), atomic_number_state=(start, state(Resolution.UNKNOWN, Basis.REFERENCE))
         )
+        if processor is PxDesignProcessor:
+            task = processor().prepare_input(target, placement=from_binder(2, [("A", [(0, 1)]), ("B", [(0, 1)])]))
+            symbols = task.context.structure.system.text("component", task.context.structure.system.component_symbol)
+            assert ("ACT" in symbols[task.context.slots.layout.token_component]) == retained
+            return
         task = processor().prepare_input(target)
         assert task.context.structure is target
         assert (task.context.slots.atom >= start).any() == retained
