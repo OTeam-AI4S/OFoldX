@@ -26,6 +26,7 @@ from __future__ import annotations
 import numpy as np
 import pytest
 import torch
+from danling.data import to_device
 
 from ofoldx.chemistry.construction import PolymerSequence, Recipe, build_system
 from ofoldx.data.molecular import AtomSite, MolecularSystem, MonomerType
@@ -146,9 +147,17 @@ class TestComponentAlignment:
         truth = Structure.unobserved(polymers(("B", "Q", ("LYS",)), ("A", "P", ("GLY",))))
         np.testing.assert_array_equal(align_target_components(source, truth, np.array([0, 1, 2, 0])), [1, -1, 0, 1])
 
-    def test_sequence_target_device_preserves_types(self):
-        target = SequenceTarget(torch.tensor([3, 7]), torch.tensor([True, False]))
-        moved = target.to("cpu")
-        torch.testing.assert_close(moved.tokens, target.tokens)
-        torch.testing.assert_close(moved.mask, target.mask)
+
+class TestSequenceTarget:
+    def test_move_device(self):
+        tokens = torch.tensor([[1, 2]])
+        mask = torch.tensor([[True, False]])
+        target = SequenceTarget(tokens.clone(), mask.clone())
+
+        moved = to_device({"target": target}, torch.device("meta"))["target"]
+
+        assert moved.tokens.device.type == moved.mask.device.type == "meta"
         assert moved.tokens.dtype == torch.int64 and moved.mask.dtype == torch.bool
+        assert moved.tokens.shape == tokens.shape and moved.mask.shape == mask.shape
+        torch.testing.assert_close(target.tokens, tokens)
+        torch.testing.assert_close(target.mask, mask)

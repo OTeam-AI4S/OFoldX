@@ -21,6 +21,7 @@ Each family guide describes the scientific method, available checkpoints, inputs
 | [OpenFold3](openfold3)       | `fold`            | Molecular system + evidence → all-atom structure          | [Model card](openfold3)                                  |
 | [RhoFold+](rhofold)          | `fold`            | RNA sequence + MSA → structure + confidence               | [Model card](rhofold)                                    |
 | [RFdiffusion](rfdiffusion)   | `design`          | Contigs + optional motifs → protein backbone              | [Hub](https://huggingface.co/oteam/rfdiffusion-base)     |
+| [ODesign](odesign)           | `design`          | Molecular context → polymer or ligand designs             | [Hub](https://huggingface.co/oteam/odesign-protein-flex) |
 | [OFAntibody](ofantibody)     | `design`          | Antigen–antibody complex → antibody backbone + confidence | [Hub](https://huggingface.co/oteam/ofantibody)           |
 | [BoltzGen](boltzgen)         | `design`          | Binder specification → ranked molecular designs           | [Hub](https://huggingface.co/oteam/boltzgen)             |
 | [ProteinMPNN](proteinmpnn)   | `design`, `score` | Protein backbone → sequence or sequence NLL               | [Hub](https://huggingface.co/oteam/proteinmpnn)          |
