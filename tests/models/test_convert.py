@@ -37,31 +37,41 @@ from ofoldx.models.convert import (
     save_repository,
     source_vocabulary_projection,
 )
+from ofoldx.models.mpnn_packer import MpnnPackerConfig, MpnnPackerModel, MpnnPackerPipeline, MpnnPackerProcessor
+from ofoldx.models.proteinmpnn import (
+    ProteinMpnnConfig,
+    ProteinMpnnDesignAndPackPipeline,
+    ProteinMpnnModel,
+    ProteinMpnnPipeline,
+    ProteinMpnnProcessor,
+)
 
 SOURCE = tuple("ARNDCQEGHILKMFPSTWYVX")
 
 
-def test_convert_config_parse():
-    config = ConvertConfig()
-    config.parse(
-        args=[
-            "--checkpoint_path",
-            "/tmp/weights.pt",
-            "--output_dir",
-            "/tmp/out",
-            "--private",
-            "true",
-        ]
-    )
-    assert config.checkpoint_path == "/tmp/weights.pt"
-    assert config.output_dir == "/tmp/out"
-    assert config.private is True
+class TestConvertConfig:
+    def test_cli_parse(self):
+        config = ConvertConfig()
+        config.parse(
+            args=[
+                "--checkpoint_path",
+                "/tmp/weights.pt",
+                "--output_dir",
+                "/tmp/out",
+                "--private",
+                "true",
+            ]
+        )
+        assert config.checkpoint_path == "/tmp/weights.pt"
+        assert config.output_dir == "/tmp/out"
+        assert config.private is True
 
 
 class TestCanonicalWordEmbeddings:
     @pytest.mark.parametrize("dim", [0, -1])
-    def test_residue_embeddings(self, dim):
-        rows = torch.arange(len(SOURCE) * 3, dtype=torch.float64).reshape(-1, 3)
+    @pytest.mark.parametrize("dtype", [torch.float32, torch.float64])
+    def test_residue_embeddings(self, dim, dtype):
+        rows = torch.arange(len(SOURCE) * 3, dtype=dtype).reshape(-1, 3)
         (converted,) = canonical_word_embeddings(
             rows.movedim(0, dim), vocabulary=SOURCE, aliases={"OTHER": "X"}, dim=dim
         )
@@ -81,16 +91,17 @@ class TestCanonicalWordEmbeddings:
         assert projection[source_index["N"], TOKEN_INDEX["B"]] == 0.5
         assert projection[:, TOKEN_INDEX["<pad>"]].sum() == 0.0
 
-    def test_canonicalize_feature_projections_preserves_forward_values(self):
+    @pytest.mark.parametrize("dtype", [torch.float32, torch.float64])
+    def test_canonicalize_feature_projections(self, dtype):
         source_index = {token: row for row, token in enumerate(SOURCE)}
-        transform = source_vocabulary_projection(source_index, {"OTHER": "X"}).to(dtype=torch.float64)
+        transform = source_vocabulary_projection(source_index, {"OTHER": "X"}).to(dtype=dtype)
         prefix_size = 3
         old_width = prefix_size + len(SOURCE)
         generator = torch.Generator().manual_seed(0)
-        norm_weight = torch.randn(old_width, generator=generator, dtype=torch.float64)
-        norm_bias = torch.randn(old_width, generator=generator, dtype=torch.float64)
-        proj_weight = torch.randn(4, old_width, generator=generator, dtype=torch.float64)
-        proj_bias = torch.randn(4, generator=generator, dtype=torch.float64)
+        norm_weight = torch.randn(old_width, generator=generator, dtype=dtype)
+        norm_bias = torch.randn(old_width, generator=generator, dtype=dtype)
+        proj_weight = torch.randn(4, old_width, generator=generator, dtype=dtype)
+        proj_bias = torch.randn(4, generator=generator, dtype=dtype)
 
         state = {
             "norm.weight": norm_weight.clone(),
@@ -106,10 +117,8 @@ class TestCanonicalWordEmbeddings:
             feature_transform=transform,
         )
 
-        prefix = torch.randn(2, prefix_size, generator=generator, dtype=torch.float64)
-        canonical_tail = F.one_hot(torch.tensor([TOKEN_INDEX["B"], TOKEN_INDEX["OTHER"]]), len(TOKENS)).to(
-            torch.float64
-        )
+        prefix = torch.randn(2, prefix_size, generator=generator, dtype=dtype)
+        canonical_tail = F.one_hot(torch.tensor([TOKEN_INDEX["B"], TOKEN_INDEX["OTHER"]]), len(TOKENS)).to(dtype)
         source_features = torch.cat((prefix, canonical_tail @ transform.T), dim=-1)
         expected = F.linear(
             F.layer_norm(source_features, (old_width,), norm_weight, norm_bias, eps=1e-5),
@@ -131,6 +140,48 @@ class TestCanonicalWordEmbeddings:
 
 
 class TestSaveRepository:
+    @pytest.mark.parametrize("compound", [False, True], ids=("model", "composite"))
+    def test_reload_and_documents(self, tmp_path, compound):
+        designer = ProteinMpnnPipeline(
+            model=ProteinMpnnModel(ProteinMpnnConfig(hidden_size=8, num_encoder_blocks=1, num_decoder_blocks=1)),
+            processor=ProteinMpnnProcessor(),
+        )
+        if compound:
+            packer = MpnnPackerPipeline(
+                model=MpnnPackerModel(MpnnPackerConfig(hidden_size=8, num_encoder_blocks=1, num_decoder_blocks=1)),
+                processor=MpnnPackerProcessor(),
+            )
+            workflow = ProteinMpnnDesignAndPackPipeline(designer=designer, packer=packer)
+        else:
+            workflow = designer
+        notice = tmp_path / "UPSTREAM-LICENSE"
+        notice.write_text("Original upstream notice\n")
+        destination = tmp_path / "converted"
+        config = ConvertConfig(output_dir=str(destination))
+
+        save_repository(workflow, config, license_files=(notice,))
+
+        loaded = ofoldx.pipeline("design", model=destination, backend="eager")
+        assert type(loaded) is type(workflow)
+        assert (destination / "README.md").is_file()
+        assert (destination / "license.md").is_file()
+        assert (destination / "license-faq.md").is_file()
+        assert not (destination / "conversion.json").exists()
+        assert (destination / "licenses" / notice.name).read_text() == notice.read_text()
+        if not compound:
+            assert ofoldx.pipeline("score", model=destination, backend="eager").task == "score"
+
+    @pytest.mark.parametrize("configured", [False, True], ids=["directory", "config"])
+    def test_disabled_upload(self, tmp_path, repository_pipeline, configured):
+        destination = tmp_path / "local"
+        repo_id = "invalid repository name"
+        if configured:
+            output = ConvertConfig(output_dir=str(destination), repo_id=repo_id, push_to_hub=False)
+            save_repository(repository_pipeline, output, family="proteinmpnn")
+        else:
+            save_repository(repository_pipeline, destination, family="proteinmpnn", repo_id=repo_id, push_to_hub=False)
+        assert isinstance(ofoldx.pipeline("fold", model=destination, backend="eager"), type(repository_pipeline))
+
     def test_failed_upload_keeps_repository(self, tmp_path, repository_pipeline):
         destination = tmp_path / "converted"
         destination.mkdir()
@@ -141,17 +192,19 @@ class TestSaveRepository:
             save_repository(
                 repository_pipeline,
                 destination,
+                family="proteinmpnn",
                 repo_id="invalid repository name",
             )
 
         assert caller_license.read_text() == "Caller AGPL notice\n"
         assert (destination / "license-faq.md").is_file()
+        assert (destination / "README.md").is_file()
         assert not (destination / "conversion.json").exists()
         assert isinstance(ofoldx.pipeline("fold", model=destination, backend="eager"), type(repository_pipeline))
 
     def test_missing_notice_keeps_existing_export(self, tmp_path, repository_pipeline):
         destination = tmp_path / "converted"
-        save_repository(repository_pipeline, destination)
+        save_repository(repository_pipeline, destination, family="proteinmpnn")
         scale = repository_pipeline.processor.config.scale
         repository_pipeline.processor.config.scale = scale + 1
 
@@ -159,6 +212,7 @@ class TestSaveRepository:
             save_repository(
                 repository_pipeline,
                 destination,
+                family="proteinmpnn",
                 license_files=(tmp_path / "missing-license",),
             )
 
