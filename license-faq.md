@@ -1,6 +1,6 @@
 # License FAQ
 
-This License FAQ (Frequently Asked Questions) clarifies the terms and conditions governing the use of the materials in the OFoldX project (the "OFoldX") provided by the Valhalla Team (also known as Valhalla) ("we," "us," or "our").
+This License FAQ (Frequently Asked Questions) clarifies the terms and conditions governing the use of the materials in the OFoldX project (the "OFoldX") provided by the Valhalla Technology (also known as Valhalla) ("we," "us," or "our").
 This FAQ serves as an addendum to, and is incorporated by reference into, the [GNU Affero General Public License (AGPL)](license.md) (the "License").
 This FAQ and the License together constitute the entire agreement (the "Agreement") between you and us regarding your use of OFoldX.
 Capitalized terms used but not defined in this FAQ have the meanings given to them in the AGPL.
@@ -35,7 +35,7 @@ For more detailed information, please refer to the corresponding sections below 
 
 !!! question "Do I need to acknowledge OFoldX?"
 
-    We strongly encourage acknowledgement whenever OFoldX contributes to your work.
+    We strongly encourage acknowledgement whenever Valhalla Technology contributes to your work.
     Citation is strongly requested for all research papers and becomes mandatory only as a condition of additional permissions granted in Section 5 or Section 8.
     Reasonable author attribution in Appropriate Legal Notices is required in certain distributed interactive interfaces.
 
@@ -136,7 +136,7 @@ If the required training data cannot be provided to recipients under the Agreeme
 
 ## 4. Do I need to acknowledge OFoldX?
 
-We strongly encourage acknowledgement whenever OFoldX contributes to your work.
+We strongly encourage acknowledgement whenever Valhalla Technology contributes to your work.
 This section distinguishes
 
 - (a) what we strongly request as a community norm, and
@@ -249,7 +249,7 @@ Please contact [license@valtech.ai](mailto:license@valtech.ai) for details.
 ## 8. Are there special permissions for OFoldX Collaborators?
 
 Yes.
-If you are recognized as a Collaborator by the Valhalla Team, you are entitled to the following additional permissions granted under Section 7 of the [License](license.md).
+If you are recognized as a Collaborator by the Valhalla Technology, you are entitled to the following additional permissions granted under Section 7 of the [License](license.md).
 
 > [!TIP] Internal network use waiver
 > Notwithstanding Section 13 of the License, Collaborators receive a waiver of the obligation to offer Corresponding Source to users interacting remotely through a computer network with a modified version of OFoldX, provided that the interaction is solely for internal research and development within the Collaborator’s team.
@@ -274,10 +274,10 @@ If you are recognized as a Collaborator by the Valhalla Team, you are entitled t
 > If modifications are Conveyed or made available for remote interaction through a computer network in ways not tied to a publication or preprint, the standard timing rules of the License apply.
 
 > [!NOTE] General conditions for Collaborator permissions
-> These permissions are granted only to active, invited Collaborators recognized by the Valhalla Team.
+> These permissions are granted only to active, invited Collaborators recognized by the Valhalla Technology.
 > These permissions are non-transferable and non-sublicensable.
 > All other provisions of the License and this FAQ remain in full force and effect unless explicitly modified above.
-> The Valhalla Team may grant additional case-specific permissions through written communication.
+> The Valhalla Technology may grant additional case-specific permissions through written communication.
 
 ## 9. How can I use OFoldX if my organization forbids the use of code under the AGPL License?
 
