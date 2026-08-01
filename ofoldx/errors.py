@@ -820,10 +820,10 @@ _TABLE = [
     *_raise("native_schema_version", REQ, "schema digest mismatch"),
     *_raise("native_corrupt", CON, "header and payload disagree, or the content digest does not match the bytes"),
     *_raise(
-        "dataset_not_native",
+        "dataset_format",
         REQ,
-        "a training dataset reads native structure artifacts (.safetensors) only and never parses mmCIF or PDB; "
-        "read and save those beforehand (read_structure, save_structure)",
+        "a training dataset expects a native structure artifact (.safetensors) or mmCIF (.cif or .mmcif, "
+        "optionally gzip-compressed)",
     ),
     # MSA, templates, SMILES
     *_raise("msa_syntax msa_length_mismatch msa_query_mismatch", CON, "A3M/FASTA grammar"),
