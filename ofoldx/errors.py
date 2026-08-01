@@ -40,8 +40,10 @@ from typing import NoReturn, Protocol, cast
 
 @dataclass(frozen=True, slots=True)
 class SourceRef:
-    r"""A statement of a source: a category row (mmCIF), a zero-based line (PDB), ``("smiles", 0, item)``, an artifact
-    entry."""
+    r"""
+    A statement of a source: a category row (mmCIF), a zero-based line (PDB), ``("smiles", 0, item)``, an artifact
+    entry.
+    """
 
     category: str
     row: int
@@ -149,8 +151,10 @@ class RecordKind(IntEnum):
 
 
 class Cause(IntEnum):
-    r"""The accounting cause of an Unknown record; ``NONE`` for every other code and for the Unknowns accounted with
-    another record (counted once, under that record)."""
+    r"""
+    The accounting cause of an Unknown record; ``NONE`` for every other code and for the Unknowns accounted with
+    another record (counted once, under that record).
+    """
 
     NONE = 0
     INSUFFICIENT = 1
@@ -159,8 +163,10 @@ class Cause(IntEnum):
 
 
 class PayloadKind(IntEnum):
-    r"""How a payload slot is read: a plain integer, an index into ``Records.texts``, an atom or component of
-    the returned value, a declaration row, or an index into ``CODE_NAMES``."""
+    r"""
+    How a payload slot is read: a plain integer, an index into ``Records.texts``, an atom or component of
+    the returned value, a declaration row, or an index into ``CODE_NAMES``.
+    """
 
     INT = 0
     TEXT = 1
@@ -185,6 +191,23 @@ class Code:
     payload_list: tuple[str, PayloadKind] | None = None  # one variable-length list field (CSR)
 
 
+def fail(code: str, *refs: _Ref, **detail: object) -> NoReturn:
+    r"""
+    Raise the failure of a raise code: the one raise of a typed failure in OFoldX.
+
+    Args:
+        code: A key of ``CODES`` whose disposition is ``RAISE``.
+        *refs: The statements or parts the condition is detected at.
+        **detail: The typed payload of the code (``candidates`` for an ``InsufficientInformationError``).
+
+    Raises:
+        OFoldXError: The code's class, carrying ``code``, ``refs`` and ``detail``.
+    """
+    row = CODES[code]
+    assert row.disposition is Disposition.RAISE, f"{code} is recorded, never raised"
+    raise row.error(code, refs, **detail)  # type: ignore[misc]
+
+
 def _message(row: Code, refs: tuple[_Ref, ...], detail: Mapping[str, object]) -> str:
     parts = [f"{row.name}: {row.basis}"]
     if refs:
@@ -202,8 +225,10 @@ class _RecordPayload(Protocol):
 
 
 def _text(value: object) -> str:
-    r"""A short rendering: references name only their stated fields, a record its code, subject, payload and sources,
-    and tables or reports only their type."""
+    r"""
+    A short rendering: references name only their stated fields, a record its code, subject, payload and sources,
+    and tables or reports only their type.
+    """
     if isinstance(value, (SourceRef, StructureRef, RequestRef)):
         stated = (f"{f.name}={getattr(value, f.name)!r}" for f in fields(value) if getattr(value, f.name) is not None)
         return f"{type(value).__name__}({', '.join(stated)})"
@@ -245,8 +270,10 @@ def _raise(names: str, error: type[OFoldXError] | tuple[type[OFoldXError], ...],
 
 
 def _record(names: str, kind: RecordKind, basis: str, witness=None, *, cause=Cause.NONE, payload=None, lists=None):
-    r"""Record codes of one table row; ``payload`` maps a name of the row to its typed slots, ``lists`` to its list
-    field."""
+    r"""
+    Record codes of one table row; ``payload`` maps a name of the row to its typed slots, ``lists`` to its list
+    field.
+    """
     payload, lists = payload or {}, lists or {}
     return [
         Code(n, None, Disposition.RECORD, kind, cause, basis, witness, payload.get(n, ()), lists.get(n))
@@ -820,10 +847,10 @@ _TABLE = [
     ),
     *_raise("native_corrupt", CON, "header and payload disagree, or the content digest does not match the bytes"),
     *_raise(
-        "dataset_not_native",
+        "dataset_format",
         REQ,
-        "a training dataset reads native structure artifacts (.safetensors) only and never parses mmCIF or PDB; "
-        "read and save those beforehand (read_structure, save_structure)",
+        "a training dataset expects a native structure artifact (.safetensors) or mmCIF (.cif or .mmcif, "
+        "optionally gzip-compressed)",
     ),
     # MSA, templates, SMILES
     *_raise("msa_syntax msa_length_mismatch msa_query_mismatch", CON, "A3M/FASTA grammar"),
@@ -989,20 +1016,3 @@ assert len(CODES) == len(_TABLE), "a code is named twice"
 CODE_NAMES: tuple[str, ...] = tuple(CODES)
 del CON, INS, UNS, REQ, RES, C, U, R, F, INSUFFICIENT, AMBIGUOUS, UNSUPPORTED, _TABLE
 del TEXT, INT, ATOM, DECLARATION, CODE
-
-
-def fail(code: str, *refs: _Ref, **detail: object) -> NoReturn:
-    r"""
-    Raise the failure of a raise code: the one raise of a typed failure in OFoldX.
-
-    Args:
-        code: A key of ``CODES`` whose disposition is ``RAISE``.
-        *refs: The statements or parts the condition is detected at.
-        **detail: The typed payload of the code (``candidates`` for an ``InsufficientInformationError``).
-
-    Raises:
-        OFoldXError: The code's class, carrying ``code``, ``refs`` and ``detail``.
-    """
-    row = CODES[code]
-    assert row.disposition is Disposition.RAISE, f"{code} is recorded, never raised"
-    raise row.error(code, refs, **detail)  # type: ignore[misc]
