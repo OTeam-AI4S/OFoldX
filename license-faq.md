@@ -1,6 +1,6 @@
 # License FAQ
 
-This License FAQ (Frequently Asked Questions) clarifies the terms and conditions governing the use of the materials in the OFoldX project (the "OFoldX") provided by the Valhalla Team (also known as Valhalla) ("we," "us," or "our").
+This License FAQ (Frequently Asked Questions) clarifies the terms and conditions governing the use of the materials in the OFoldX project (the "OFoldX") provided by the Valhalla Technology (also known as Valhalla) ("we," "us," or "our").
 This FAQ serves as an addendum to, and is incorporated by reference into, the [GNU Affero General Public License (AGPL)](license.md) (the "License").
 This FAQ and the License together constitute the entire agreement (the "Agreement") between you and us regarding your use of OFoldX.
 Capitalized terms used but not defined in this FAQ have the meanings given to them in the AGPL.
@@ -29,13 +29,13 @@ For more detailed information, please refer to the corresponding sections below 
 
 !!! question "Am I required to share the data used for training?"
 
-    If you Convey any model weights covered by Section 2, you must also provide to recipients under the Agreement any training datasets used to train, update, or modify those weights, excluding data used solely for evaluation as clarified in Section 3.
+    If you Convey any model weights covered by Section 2, you must also provide to recipients under the Agreement any training datasets you used to train, update, or modify those weights, excluding data used solely for evaluation as clarified in Section 3.
 
     [:octicons-arrow-right-24: Am I required to share the data used for training?](#3-am-i-required-to-share-the-data-used-for-training)
 
 !!! question "Do I need to acknowledge OFoldX?"
 
-    We strongly encourage acknowledgement whenever OFoldX contributes to your work.
+    We strongly encourage acknowledgement whenever Valhalla Technology contributes to your work.
     Citation is strongly requested for all research papers and becomes mandatory only as a condition of additional permissions granted in Section 5 or Section 8.
     Reasonable author attribution in Appropriate Legal Notices is required in certain distributed interactive interfaces.
 
@@ -104,7 +104,7 @@ Object Code primarily includes, but is not limited to:
   This also includes any fine-tuned model weights derived from model weights provided or hosted by OFoldX.
 - **Compiled Code**: Any executable software code not in human-readable source form, like compiled C++ extensions sometimes found in Python packages.
 
-_For model weights treated as Object Code in OFoldX, the Corresponding Source includes, at a minimum, the training data and the scripts needed to reproduce the conveyed weights._
+_For model weights treated as Object Code in OFoldX, you may use the upstream weights you received as the starting point for determining Corresponding Source. You need not obtain unpublished data used solely for upstream pretraining._
 
 Understanding this distinction helps clarify your obligations under the Agreement.
 For instance, if you Convey Object Code (like model weights), you must also ensure the corresponding Source Code (including the necessary data, code, configuration, and documentation) is available under the terms of the Agreement.
@@ -115,7 +115,8 @@ If you Convey model weights covered by the Agreement, you must convey those weig
 
 As explained in Section 1 of this FAQ, model weights are treated as Object Code in OFoldX.
 Whenever you Convey Object Code under the Agreement, you must also provide the Corresponding Source.
-For model weights covered by the Agreement, Corresponding Source includes, at a minimum, the code, training data, configuration, and scripts needed to reproduce, install, run, and modify the conveyed weights, as clarified in Section 1 of this FAQ.
+If you start from upstream weights, identify the exact version and where to obtain it, and make the accompanying Corresponding Source available to recipients.
+Corresponding Source includes the code, configuration, scripts, and data needed to reproduce your changes (including format conversion or quantization) and to install, run, and modify the conveyed weights.
 
 If you modify OFoldX and you provide users remote interaction with your modified version through a computer network, you must comply with Section 13 of the License by offering the Corresponding Source of your modified version to those users.
 This Section 13 obligation concerns remote interaction with the modified OFoldX Program itself.
@@ -124,19 +125,19 @@ Section 3 specifies the training-data requirement.
 
 ## 3. Am I required to share the data used for training?
 
-If you Convey model weights covered by the Agreement, you must also provide to recipients under the Agreement any training datasets used to train, update, or modify those weights, excluding data used solely for evaluation as clarified below.
+If you Convey model weights covered by the Agreement, you must also provide to recipients under the Agreement any training datasets you used to train, update, or modify those weights, excluding data used solely for evaluation as clarified below.
 
 As explained in Section 1 of this FAQ, training datasets are treated as Source Code in OFoldX.
-Accordingly, whenever you are required to provide Corresponding Source under the Agreement, the required Corresponding Source includes the training data required to reproduce the conveyed weights, as clarified in Section 1 of this FAQ.
+Accordingly, whenever you are required to provide Corresponding Source under the Agreement, the required Corresponding Source includes the data needed to reproduce your own training steps, including fine-tuning, retraining, or distillation, as clarified in Section 1 of this FAQ.
 
-This requirement applies only to data used to train, update, or modify the conveyed model weights.
+This requirement applies only to data you used to train, update, or modify the conveyed model weights.
 Data used solely for evaluation is not required under this provision, provided it was not also used for training.
 
 If the required training data cannot be provided to recipients under the Agreement, you may not Convey the resulting weights under the Agreement.
 
 ## 4. Do I need to acknowledge OFoldX?
 
-We strongly encourage acknowledgement whenever OFoldX contributes to your work.
+We strongly encourage acknowledgement whenever Valhalla Technology contributes to your work.
 This section distinguishes
 
 - (a) what we strongly request as a community norm, and
@@ -249,7 +250,7 @@ Please contact [license@valtech.ai](mailto:license@valtech.ai) for details.
 ## 8. Are there special permissions for OFoldX Collaborators?
 
 Yes.
-If you are recognized as a Collaborator by the Valhalla Team, you are entitled to the following additional permissions granted under Section 7 of the [License](license.md).
+If you are recognized as a Collaborator by the Valhalla Technology, you are entitled to the following additional permissions granted under Section 7 of the [License](license.md).
 
 > [!TIP] Internal network use waiver
 > Notwithstanding Section 13 of the License, Collaborators receive a waiver of the obligation to offer Corresponding Source to users interacting remotely through a computer network with a modified version of OFoldX, provided that the interaction is solely for internal research and development within the Collaborator’s team.
@@ -274,10 +275,10 @@ If you are recognized as a Collaborator by the Valhalla Team, you are entitled t
 > If modifications are Conveyed or made available for remote interaction through a computer network in ways not tied to a publication or preprint, the standard timing rules of the License apply.
 
 > [!NOTE] General conditions for Collaborator permissions
-> These permissions are granted only to active, invited Collaborators recognized by the Valhalla Team.
+> These permissions are granted only to active, invited Collaborators recognized by the Valhalla Technology.
 > These permissions are non-transferable and non-sublicensable.
 > All other provisions of the License and this FAQ remain in full force and effect unless explicitly modified above.
-> The Valhalla Team may grant additional case-specific permissions through written communication.
+> The Valhalla Technology may grant additional case-specific permissions through written communication.
 
 ## 9. How can I use OFoldX if my organization forbids the use of code under the AGPL License?
 
@@ -297,4 +298,4 @@ If we make any material changes, we will notify you by posting the new license F
 We are unable to notify you directly as we do not collect any contact information from you.
 We encourage you to review this license FAQ frequently to stay informed of how you can use our data, models, code, configuration, and documentation.
 
-Last Revised Time: 2026-10-14
+Last Revised Time: 2026-12-27

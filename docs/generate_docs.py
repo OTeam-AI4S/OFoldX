@@ -1,4 +1,4 @@
-r"""Generate OFoldX documentation pages from package READMEs and public modules."""
+"""Generate OFoldX documentation pages from package READMEs and public modules."""
 
 from __future__ import annotations
 
@@ -32,10 +32,15 @@ ACRONYMS = {
 }
 
 SECTION_PACKAGES = {
+    "API Reference": ("reference", PACKAGE_ROOT, "ofoldx"),
+    "Chemistry": ("chemistry", PACKAGE_ROOT / "chemistry", "ofoldx.chemistry"),
     "Data": ("data", PACKAGE_ROOT / "data", "ofoldx.data"),
     "I/O": ("io", PACKAGE_ROOT / "io", "ofoldx.io"),
+    "MSA": ("msa", PACKAGE_ROOT / "msa", "ofoldx.msa"),
     "Modules": ("modules", PACKAGE_ROOT / "modules", "ofoldx.modules"),
+    "Pipelines": ("pipelines", PACKAGE_ROOT / "pipelines", "ofoldx.pipelines"),
     "Results": ("results", PACKAGE_ROOT / "results", "ofoldx.results"),
+    "Templates": ("templates", PACKAGE_ROOT / "templates", "ofoldx.templates"),
 }
 
 PACKAGE_DOC_TARGETS = {
@@ -45,10 +50,15 @@ PACKAGE_DOC_TARGETS = {
     ROOT / "license-faq.zh.md": "about/license-faq.md",
     ROOT / "privacy.md": "about/privacy.md",
     ROOT / "privacy.zh.md": "about/privacy.md",
+    PACKAGE_ROOT / "chemistry": "chemistry/index.md",
     PACKAGE_ROOT / "data": "data/index.md",
     PACKAGE_ROOT / "io": "io/index.md",
+    PACKAGE_ROOT / "msa": "msa/index.md",
+    PACKAGE_ROOT / "models": "models/index.md",
     PACKAGE_ROOT / "modules": "modules/index.md",
+    PACKAGE_ROOT / "pipelines": "pipelines/index.md",
     PACKAGE_ROOT / "results": "results/index.md",
+    PACKAGE_ROOT / "templates": "templates/index.md",
 }
 
 ATTRIBUTE_MODULES = {
@@ -68,7 +78,7 @@ class SectionEntry(NamedTuple):
 
 
 def title_from_slug(slug: str) -> str:
-    r"""Turn a package or module slug into a stable navigation label."""
+    """Turn a package or module slug into a stable navigation label."""
 
     words = []
     for word in re.split(r"[-_/]+", slug):
@@ -105,7 +115,7 @@ def relative_doc_link(page: str, target: str) -> str:
 
 
 def rewrite_readme_links(body: str, *, readme: Path, page: str) -> str:
-    r"""Translate repository README links for their generated location."""
+    """Translate repository README links for their generated location."""
 
     def replace(match: re.Match[str]) -> str:
         label, raw_target = match.groups()
@@ -184,7 +194,7 @@ def render_page(title: str, *, body: str = "", object_path: str | None = None) -
 
 
 def source_has_public_api(source: Path) -> bool:
-    r"""Include public definitions and constants, including constant-only modules."""
+    """Include public definitions and constants, including constant-only modules."""
 
     tree = ast.parse(source.read_text(encoding="utf-8"))
     for node in tree.body:
@@ -317,6 +327,7 @@ def generated_pages() -> list[Page]:
     pages = [
         ("index.md", render_page(home_title, body=home_body)),
         ("index.zh.md", render_page(chinese_title, body=chinese_body)),
+        *generated_model_pages(),
     ]
     for source in sorted((*ROOT.glob("license*.md"), *ROOT.glob("privacy*.md"))):
         pages.append((f"about/{source.name}", source.read_text(encoding="utf-8")))
@@ -395,7 +406,7 @@ def cleanup_generated(docs_dir: Path) -> None:
 
 
 def on_config(config):
-    r"""Materialize generated pages and replace empty navigation sections."""
+    """Materialize generated pages and replace empty navigation sections."""
 
     docs_dir = Path(config["docs_dir"])
     cleanup_generated(docs_dir)

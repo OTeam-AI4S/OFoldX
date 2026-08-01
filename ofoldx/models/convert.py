@@ -35,10 +35,17 @@ Attributes:
 
 from __future__ import annotations
 
+import shutil
+from argparse import Namespace
 from collections.abc import Callable, Iterable, Mapping, Sequence
+from importlib.resources import files
+from os import PathLike
+from pathlib import Path
+from typing import cast
 
 import chanfig
 import torch
+from multimolecule.models.esm2.convert_checkpoint import ORIGINAL_VOCAB_LIST, convert_esm2_encoder_state
 from multimolecule.tokenisers.dna.utils import VOCAB_MAPPING as DNA_VOCAB_MAPPING
 from multimolecule.tokenisers.protein.utils import VOCAB_MAPPING as PROTEIN_VOCAB_MAPPING
 from multimolecule.tokenisers.rna.utils import VOCAB_MAPPING as RNA_VOCAB_MAPPING
@@ -47,6 +54,8 @@ from torch import Tensor
 
 from ..data.tokenization import TOKEN_INDEX, TOKENS
 from ..errors import SourceRef, fail
+from ..hub import repository_staging, upload_repository
+from ..pipelines import Pipeline
 
 VOCAB_MAPPING: Mapping[str, tuple[str, ...]] = {
     **{token: tuple(members) for token, members in PROTEIN_VOCAB_MAPPING.items()},
@@ -57,6 +66,11 @@ VOCAB_MAPPING: Mapping[str, tuple[str, ...]] = {
         if f"{prefix}{token}" in TOKEN_INDEX
     },
 }
+
+
+#: ESM-2 residue classes in canonical spelling. Classes outside the source alphabet share the unknown residue.
+ESM2_VOCABULARY = tuple("<null>" if token == "<null_1>" else token for token in ORIGINAL_VOCAB_LIST)
+ESM2_ALIASES = {token: "X" for token in TOKENS if token not in ESM2_VOCABULARY}
 
 
 class ConvertConfig(chanfig.Config):
@@ -72,21 +86,21 @@ class ConvertConfig(chanfig.Config):
 
 def canonical_word_embeddings(
     *embeddings: Tensor,
-    vocabulary: Sequence[str],
+    vocabulary: Sequence[str | None],
     aliases: Mapping[str, str] | None = None,
     dim: int = 0,
 ) -> tuple[Tensor, ...]:
     r"""
     Regenerate checkpoint tensors indexed by ``vocabulary`` along ``dim`` onto the 72 canonical classes.
 
-    ``vocabulary`` names each checkpoint row in canonical spelling. Rows of classes the checkpoint knows are copied,
-    new classes are drawn from N(0, 0.02) (biases zero), and ambiguity codes and unknown tokens are the mean of their
-    member rows (MultiMolecule ``convert_word_embeddings``, seed 1016). Each alias copies the row of its mapped
-    canonical token. Dtypes are kept.
+    ``vocabulary`` names each checkpoint row in canonical spelling. Rows marked None are omitted. Named rows are
+    copied, new classes are drawn from N(0, 0.02) (biases zero), and ambiguity codes and unknown tokens are the mean
+    of their member rows (MultiMolecule ``convert_word_embeddings``, seed 1016). Each alias copies the row of its
+    mapped canonical token. Dtypes are kept.
     """
     moved = [embedding.movedim(dim, 0) for embedding in embeddings]
     converted = convert_word_embeddings(
-        *moved, old_vocab=list(vocabulary), new_vocab=list(TOKENS), vocab_mapping=VOCAB_MAPPING
+        *moved, old_vocab=cast(list[str], list(vocabulary)), new_vocab=list(TOKENS), vocab_mapping=VOCAB_MAPPING
     )
     result = tuple(
         new.to(old.dtype).movedim(0, dim).contiguous() for new, old in zip(converted, embeddings, strict=True)
@@ -213,3 +227,106 @@ def translate_target_state(
         reference_value = lookup(reference_state, reference_key)
         translated[model_key] = transform(model_key, reference_value)
     return translated
+
+
+def load_esm2_encoder_state(
+    checkpoint_path: str | PathLike[str],
+    *,
+    prefix: str = "esm_encoder.",
+) -> dict[str, Tensor]:
+    r"""Load a fair-esm ESM-2 companion into the canonical vocabulary under the target encoder prefix."""
+    with torch.serialization.safe_globals([Namespace]):
+        checkpoint = torch.load(Path(checkpoint_path).expanduser(), map_location="cpu", weights_only=True)
+    state = checkpoint.get("model") if isinstance(checkpoint, Mapping) else None
+    if not isinstance(state, Mapping):
+        fail("checkpoint_invalid", SourceRef("checkpoint", 0, item="model"))
+    tensors: dict[str, Tensor] = {}
+    for source_key, value in state.items():
+        if not torch.is_tensor(value):
+            continue
+        key = source_key.removeprefix("module.")
+        if key in tensors:
+            fail("checkpoint_invalid", SourceRef("checkpoint", 0, item=key))
+        tensors[key] = value
+
+    try:
+        encoder = convert_esm2_encoder_state(tensors, vocabulary=TOKENS, aliases=ESM2_ALIASES)
+    except (KeyError, ValueError) as error:
+        fail("checkpoint_invalid", SourceRef("checkpoint", 0, item=str(error)))
+    return {prefix + key: value for key, value in encoder.items()}
+
+
+def save_repository(
+    pipeline: Pipeline,
+    output: ConvertConfig | str | PathLike[str],
+    *,
+    family: str | None = None,
+    license_files: Iterable[str | PathLike[str]] = (),
+    repo_id: str | None = None,
+    push_to_hub: bool | None = None,
+    token: str | None = None,
+    private: bool = False,
+) -> None:
+    r"""
+    Save a converted pipeline repository with its family model card and license files.
+
+    Args:
+        pipeline: Concrete model or composite workflow to save.
+        output: A ``ConvertConfig`` or local destination repository directory.
+        family: Optional ``ofoldx.models.<family>`` package name for locating ``README.md``.
+            Inferred from ``type(pipeline).__module__`` when defined under ``ofoldx.models.<family>``.
+        license_files: Optional additional upstream license or notice files copied under ``licenses/``.
+        repo_id: Optional destination Hub model repository. ``None`` saves locally.
+        push_to_hub: Override the configuration's upload flag. With a directory, a supplied ``repo_id``
+            requests upload unless explicitly disabled.
+        token: Optional Hub token used only for an explicitly requested upload.
+        private: Whether a newly created destination Hub repository is private.
+    """
+    if isinstance(output, ConvertConfig):
+        if not output.output_dir:
+            raise ValueError("ConvertConfig.output_dir must be non-empty")
+        directory: str | PathLike[str] = output.output_dir
+        repo_id = output.repo_id if repo_id is None else repo_id
+        token = output.token if token is None else token
+        private = output.private or private
+        if push_to_hub is None:
+            push_to_hub = output.push_to_hub
+    else:
+        directory = output
+        if push_to_hub is None:
+            push_to_hub = repo_id is not None
+
+    if push_to_hub and repo_id is None:
+        raise ValueError("repo_id is required when push_to_hub is True")
+
+    notices = [Path(notice).expanduser().resolve(strict=True) for notice in license_files]
+    card = _read_family_card(pipeline, family)
+    destination = Path(directory).expanduser().resolve()
+    with repository_staging(destination) as staging:
+        pipeline.save(staging)
+        resource = files("ofoldx").joinpath("licenses")
+        for name in ("license.md", "license-faq.md"):
+            target = staging / name
+            if not (destination / name).exists() and not target.exists():
+                target.write_bytes(resource.joinpath(name).read_bytes())
+        for source_notice in notices:
+            relative = Path("licenses", source_notice.name)
+            target = staging / relative
+            if not (destination / relative).exists() and not target.exists():
+                target.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copy2(source_notice, target)
+        if card is not None:
+            (staging / "README.md").write_bytes(card)
+    if push_to_hub and repo_id is not None:
+        upload_repository(destination, repo_id, token=token, private=private)
+
+
+def _read_family_card(pipeline: Pipeline, family: str | None) -> bytes | None:
+    if family is not None:
+        return files("ofoldx").joinpath("models", family, "README.md").read_bytes()
+    parts = type(pipeline).__module__.split(".")
+    if len(parts) >= 3 and parts[0] == "ofoldx" and parts[1] == "models":
+        candidate = files("ofoldx").joinpath("models", parts[2], "README.md")
+        if candidate.is_file():
+            return candidate.read_bytes()
+    return None

@@ -19,6 +19,10 @@
 # For additional terms and clarifications, please refer to our License FAQ at:
 # <https://ofoldx.valtech.ai/about/license-faq/>.
 
+import subprocess
+import sys
+from pathlib import Path
+
 import pytest
 
 import ofoldx
@@ -33,3 +37,20 @@ class TestPackage:
     def test_unknown_attribute(self):
         with pytest.raises(AttributeError):
             _ = ofoldx.missing_attribute
+
+    def test_public_exports(self):
+        script = """
+import sys
+
+import ofoldx
+
+public = {"AutoModel", "Structure", "pipeline"}
+assert public <= set(dir(ofoldx))
+assert "torch" not in sys.modules
+
+namespace = {}
+exec("from ofoldx import *", namespace)
+assert public <= namespace.keys()
+assert "import_module" not in namespace
+"""
+        subprocess.run([sys.executable, "-c", script], cwd=Path(__file__).resolve().parents[1], check=True)
