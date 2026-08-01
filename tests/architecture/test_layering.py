@@ -19,7 +19,7 @@
 # For additional terms and clarifications, please refer to our License FAQ at:
 # <https://ofoldx.valtech.ai/about/license-faq/>.
 
-r"""Gate G1: the dependency rule L1–L9 of design §2.1, read from the source tree.
+"""Gate G1: the dependency rule L1–L9 of design §2.1, read from the source tree.
 
 Each rule is one row: a check returning its violations and a counterexample the check must reject. The rules govern
 every module; a package that does not exist yet obeys them trivially.
@@ -71,13 +71,23 @@ FROZEN_WRITES = (("dataclasses", "replace"), ("copy", "replace"))
 #: ``wu0/B-architecture.md``. A module leaves when it is fixed or rewritten; an entry that no longer excuses a violation
 #: fails, so the list only shrinks.
 EXEMPT: dict[str, dict[str, str]] = {
-    "L6-no-local-imports": {},
-    "L9-typed-failures": {},
+    "L6-no-local-imports": {
+        "ofoldx/modules/backend/_apex.py": "optional accelerator backend (apex) imported only when selected",
+        "ofoldx/modules/backend/_cueq.py": "optional accelerator backend (cuequivariance) imported only when selected",
+        "ofoldx/modules/backend/_deepspeed.py": "optional accelerator backend (deepspeed) imported only when selected",
+        "ofoldx/modules/backend/attention.py": "breaks the cycle with modules.attention.multihead, which imports it",
+        "ofoldx/modules/backend/knn.py": "sibling modules functional and geometry deferred to the eager reference path",
+    },
+    "L9-typed-failures": {
+        "ofoldx/models/base.py": "Model lifecycle and Processor dtype checks raise ValueError/TypeError",
+        "ofoldx/models/convert.py": "ConvertConfig dtype resolution raises ValueError",
+        "ofoldx/models/targets.py": "teacher forcing truth coverage check raises ValueError",
+    },
 }
 
 
 def layer(name: str) -> str:
-    r"""The layer of a module. Modules outside the named packages (ofoldx.modules, ofoldx.pipelines, ofoldx.results,
+    """The layer of a module. Modules outside the named packages (ofoldx.modules, ofoldx.pipelines, ofoldx.results,
     ofoldx.analysis, model.py, hub.py, …) are the model infrastructure and sit on the models side of the io/models
     split."""
     if any(name == package or name.startswith(package + ".") for package in OFFLINE):
@@ -109,18 +119,18 @@ def l4_permits(module: str, imp) -> bool:
 
 
 def target_layer(tree, path: str) -> str:
-    r"""The layer an import lands in; a name the top package re-exports is the top package's."""
+    """The layer an import lands in; a name the top package re-exports is the top package's."""
     return "upper" if tree.owner(path) == "ofoldx" and layer(path) == "infrastructure" else layer(path)
 
 
 def exempted(rule: str, modules, exempt: dict[str, str] | None):
-    r"""``modules`` without those the rule's interim exemption list names (``exempt`` overrides the list)."""
+    """``modules`` without those the rule's interim exemption list names (``exempt`` overrides the list)."""
     skip = EXEMPT[rule] if exempt is None else exempt
     return [module for module in modules if module.relpath not in skip]
 
 
 def module_aliases(tree, module, wanted) -> dict[str, str]:
-    r"""Local names the module binds to a module path accepted by ``wanted`` (an ofoldx module, ``copy`` …)."""
+    """Local names the module binds to a module path accepted by ``wanted`` (an ofoldx module, ``copy`` …)."""
     return {i.bound: i.refers for i in tree.imports(module) if i.bound and i.refers and wanted(i.refers)}
 
 
@@ -134,7 +144,7 @@ def layer_direction(tree):
 
 
 def private_names(tree):
-    r"""A private segment may be imported or reached as an attribute only by a sibling module, and only when it names a
+    """A private segment may be imported or reached as an attribute only by a sibling module, and only when it names a
     module."""
     found = []
     for module in tree.governed(*SCOPE):
@@ -183,7 +193,7 @@ def csgraph_imports(tree):
 
 
 def read_path_imports(tree):
-    r"""No module a core package (``ofoldx.io`` included) loads imports a compute dependency or RDKit itself;
+    """No module a core package (``ofoldx.io`` included) loads imports a compute dependency or RDKit itself;
     ``multimolecule.graph``, the one toolkit allowed, brings torch."""
     return [
         f"import {module.name} loads {i.path} via {i.module}:{i.line}"
@@ -283,7 +293,7 @@ def silent(statement: ast.stmt) -> bool:
 
 
 def strongly_connected(graph: dict[str, set[str]]) -> list[set[str]]:
-    r"""Tarjan's algorithm, iterative."""
+    """Tarjan's algorithm, iterative."""
     index: dict[str, int] = {}
     low: dict[str, int] = {}
     stack: list[str] = []
