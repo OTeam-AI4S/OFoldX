@@ -26,6 +26,7 @@ from pathlib import Path
 
 import numpy as np
 import pytest
+import torch
 from safetensors import safe_open
 from safetensors.numpy import save_file
 
@@ -47,6 +48,18 @@ from ofoldx.io.mmcif.decode import decode_components
 from ofoldx.io.source import parse_source
 
 from .chemistry.builders import SUBSET, provenance
+
+
+@pytest.fixture(
+    params=[
+        pytest.param("cpu", id="cpu"),
+        pytest.param(
+            "cuda", id="cuda", marks=pytest.mark.skipif(not torch.cuda.is_available(), reason="requires CUDA")
+        ),
+    ]
+)
+def device(request: pytest.FixtureRequest) -> str:
+    return request.param
 
 
 def _beta_backbone() -> np.ndarray:
