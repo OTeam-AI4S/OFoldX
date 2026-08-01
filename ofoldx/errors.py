@@ -977,6 +977,12 @@ _TABLE = [
         # the code that makes the component's topology incomplete
         payload={"prepare_accepted_incomplete": (("cause", CODE),)},
     ),
+    *_record(
+        "prepare_unknown_metal_charge",
+        F,
+        "a consumed metal atom's formal charge is UNKNOWN and encoded as zero in the model features",
+        "HEM FE",
+    ),
 ]
 
 CODES: Mapping[str, Code] = MappingProxyType({code.name: code for code in sorted(_TABLE, key=lambda c: c.name)})
