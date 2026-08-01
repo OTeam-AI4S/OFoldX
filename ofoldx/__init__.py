@@ -31,7 +31,9 @@ if TYPE_CHECKING:
     from ._version import version
     from .chemistry import PolymerSequence
     from .data import MolecularSystem, Structure
-    from .modules.backend import Backend
+    from .models.base import Model, Processor
+    from .models.conditions import Hotspot, SymbolicBond
+    from .functions.backend import Backend
     from .msa import MSA
     from .results import (
         AutoregressiveProbabilityResult,
@@ -57,11 +59,15 @@ _EXPORTS = {
     "__version__": ("._version", "__version__"),
     "version": ("._version", "version"),
     "MSA": (".msa", "MSA"),
+    "Hotspot": (".models.conditions", "Hotspot"),
     "MolecularSystem": (".data", "MolecularSystem"),
     "PolymerSequence": (".chemistry", "PolymerSequence"),
     "Structure": (".data", "Structure"),
+    "SymbolicBond": (".models.conditions", "SymbolicBond"),
     "Template": (".templates", "Template"),
-    "Backend": (".modules.backend", "Backend"),
+    "Model": (".models.base", "Model"),
+    "Backend": (".functions.backend", "Backend"),
+    "Processor": (".models.base", "Processor"),
     "AutoregressiveProbabilityResult": (".results", "AutoregressiveProbabilityResult"),
     "DesignAndPackResult": (".results", "DesignAndPackResult"),
     "DesignCandidate": (".results", "DesignCandidate"),
