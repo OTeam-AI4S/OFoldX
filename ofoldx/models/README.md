@@ -9,6 +9,7 @@ Each family guide describes the scientific method, available checkpoints, inputs
 | ---------------------------- | ----------------- | --------------------------------------------------------- | -------------------------------------------------------- |
 | [AlphaFold 2](alphafold2)    | `fold`            | Protein system + MSA/templates → structure                | [Hub](https://huggingface.co/oteam/alphafold2)           |
 | [AlphaFold 3](alphafold3)    | `fold`            | Molecular system + evidence → all-atom structure          | [Model card](alphafold3)                                 |
+| [Protenix](protenix)         | `fold`            | Molecular system + evidence → all-atom structure          | [Hub](https://huggingface.co/oteam/protenix)             |
 | [OpenFold3](openfold3)       | `fold`            | Molecular system + evidence → all-atom structure          | [Model card](openfold3)                                  |
 | [ProteinMPNN](proteinmpnn)   | `design`, `score` | Protein backbone → sequence or sequence NLL               | [Hub](https://huggingface.co/oteam/proteinmpnn)          |
 | [LigandMPNN](ligandmpnn)     | `design`, `score` | Backbone + atomic context → sequence or NLL               | [Hub](https://huggingface.co/oteam/ligandmpnn)           |
