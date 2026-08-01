@@ -37,6 +37,7 @@ from ofoldx.data.molecular import AtomSite, DefinitionScope, EndpointState, Mole
 from ofoldx.data.structure import CoordinateEvidence, Structure
 from ofoldx.errors import ContradictionError, InsufficientInformationError, InvalidRequestError, StructureRef
 from ofoldx.functions.symmetry import symmetry_radial_axis, symmetry_rotation_tensor
+from ofoldx.models.alphafold3 import AlphaFold3Processor
 from ofoldx.models.layout import LayoutTable, slot_map, token_layout
 from ofoldx.models.preparation import (
     ConformerSource,
@@ -52,6 +53,7 @@ from ofoldx.models.preparation import (
     symmetry_rotations,
     tfg_features,
 )
+from ofoldx.provenance import Basis, Resolution, state
 
 PROTEIN = MonomerType.PROTEIN
 TABLE = LayoutTable(
@@ -197,6 +199,26 @@ class TestGate:
         slots = slot_map(unknown.system, token_layout(unknown.system, TABLE), TABLE)
         with pytest.raises(InsufficientInformationError, match="prepare_unknown_feature"):
             gate(unknown, slots, GatingPolicy(required_states=frozenset({"formal_charge"})))
+
+
+class TestReferenceInputs:
+    @pytest.mark.parametrize(
+        ("processor", "retained"),
+        [
+            pytest.param(AlphaFold3Processor, True, id="alphafold3"),
+        ],
+    )
+    def test_unknown_ligand_element(self, peptide, processor, retained):
+        structure = peptide("ALA", ligands=("ACT",))
+        start = int(structure.system.component_atom_ptr[1])
+        target = rebuilt(
+            structure, atomic_number=(start, 0), atomic_number_state=(start, state(Resolution.UNKNOWN, Basis.REFERENCE))
+        )
+        task = processor().prepare_input(target)
+        assert task.context.structure is target
+        assert (task.context.slots.atom >= start).any() == retained
+        if retained:
+            assert task.context.record.records.counts()["prepare_unknown_element"] == 1
 
 
 class TestReferenceConformers:
