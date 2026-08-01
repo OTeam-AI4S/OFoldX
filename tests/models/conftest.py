@@ -29,6 +29,51 @@ import torch
 
 from ofoldx import AutoModel, AutoProcessor, save_model
 from ofoldx.data.structure import CoordinateEvidence, Structure, replace_coordinates
+from tests.modules import require_oops
+
+
+@pytest.fixture(params=["eager", "oops"])
+def msa_mask_backend(request):
+    if request.param == "oops":
+        if not torch.cuda.is_available():
+            pytest.skip("CUDA required")
+        require_oops("pair_weighted_average")
+    return request.param
+
+
+@pytest.fixture(params=[False, True], ids=["fp32", "bf16"])
+def check_msa_pair_mask(request, msa_mask_backend):
+    device = "cuda" if msa_mask_backend == "oops" else "cpu"
+
+    def check(layer, mask_logits, first_projection_weight=0.0):
+        layer.to(device)
+        with torch.no_grad():
+            layer.value_projection.weight.copy_(torch.eye(4))
+            layer.output_projection.weight.copy_(torch.eye(4))
+            layer.gate_projection.weight.zero_()
+            layer.pair_projection.weight.copy_(torch.tensor([[first_projection_weight, 1.0, 0.0, 0.0]]))
+            layer.pair_norm.bias[0] = 1
+        msa = torch.eye(4, device=device)[:3].reshape(1, 1, 3, 4)
+        # The first key projects to the requested logit in both FP32 and BF16.
+        keys = torch.tensor([[0, 0, 1, -1], [0, 1, -1, 0], [0, -1, 1, 0]], device=device, dtype=torch.float32)
+        pair = keys.expand(1, 3, 3, 4).clone().requires_grad_()
+        valid = torch.tensor([True, True, False], device=device)
+        keep = (valid[:, None] & valid[None, :]).unsqueeze(0)
+
+        with torch.autocast(device, torch.bfloat16, enabled=request.param):
+            output = layer(msa, pair, keep)
+            normalized = torch.nn.functional.layer_norm(pair, (4,), bias=layer.pair_norm.bias)
+            logits = layer.pair_projection(normalized).squeeze(-1)
+            weights = mask_logits(logits, keep).float().softmax(-1)
+            expected = (0.5 * (weights @ torch.nn.functional.layer_norm(msa[:, 0], (4,)))).unsqueeze(1)
+
+        torch.testing.assert_close(output, expected)
+        torch.testing.assert_close(
+            torch.autograd.grad(output[..., 0].sum(), pair)[0],
+            torch.autograd.grad(expected[..., 0].sum(), pair)[0],
+        )
+
+    return check
 
 
 @pytest.fixture(scope="class", params=[torch.float32, torch.float64])
