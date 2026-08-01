@@ -74,6 +74,7 @@ urls.repository = "https://github.com/OTeam-AI4S/OFoldX"
 packages.find.include = [ "ofoldx*" ]
 package-data.ofoldx = [
   "*/README.md",
+  "models/odesign/reference.json",
   "reference/space_groups/space_group_operators.json",
   "reference/*/README.md",
   "licenses/*.md",

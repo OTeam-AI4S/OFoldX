@@ -51,6 +51,7 @@ from ofoldx.models.chai1 import Chai1Processor
 from ofoldx.models.esmfold2 import EsmFold2Processor
 from ofoldx.models.layout import LayoutTable, slot_map, token_layout
 from ofoldx.models.mol1 import Mol1Processor
+from ofoldx.models.odesign import ODesignProcessor
 from ofoldx.models.ofantibody import OFAntibodyProcessor
 from ofoldx.models.ofold import OFoldProcessor
 from ofoldx.models.ofoldna import OFoldNAProcessor
@@ -309,6 +310,7 @@ class TestReferenceInputs:
             pytest.param(RosettaFold3Processor, False, id="rosettafold3"),
             pytest.param(RosettaFoldAAProcessor, True, id="rosettafoldaa"),
             pytest.param(Mol1Processor, False, id="mol1"),
+            pytest.param(ODesignProcessor, False, id="odesign"),
             pytest.param(OFAntibodyProcessor, False, id="ofantibody"),
             pytest.param(OFoldNAProcessor, False, id="ofoldna"),
             pytest.param(OFoldProcessor, False, id="ofold"),

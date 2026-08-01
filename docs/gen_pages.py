@@ -87,6 +87,7 @@ PACKAGE_DOC_TARGETS = {
     PACKAGE_ROOT / "analysis": "analysis/index.md",
     PACKAGE_ROOT / "reference": "reference-data/index.md",
     PACKAGE_ROOT / "reference" / "ccd": "reference-data/ccd/index.md",
+    PACKAGE_ROOT / "reference" / "odesign": "reference-data/odesign/index.md",
     PACKAGE_ROOT / "reference" / "space_groups": "reference-data/space_groups/index.md",
     PACKAGE_ROOT / "chemistry": "chemistry/index.md",
     PACKAGE_ROOT / "data": "data/index.md",
