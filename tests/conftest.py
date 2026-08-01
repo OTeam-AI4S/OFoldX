@@ -26,6 +26,7 @@ from pathlib import Path
 
 import numpy as np
 import pytest
+import torch
 from safetensors import safe_open
 from safetensors.numpy import save_file
 
@@ -41,11 +42,127 @@ from ofoldx.chemistry.definitions import (
 from ofoldx.data import Structure
 from ofoldx.data.molecular import DefinitionScope
 from ofoldx.data.structure import CoordinateEvidence, replace_coordinates
+from ofoldx.data.validation import SYSTEM_COLUMNS, is_state_column
 from ofoldx.errors import InvalidRequestError
 from ofoldx.io.cif import read_cif
 from ofoldx.io.mmcif.decode import decode_components
+from ofoldx.models.base import Model, Processor
+from ofoldx.models.registry import MODELS
+from ofoldx.pipelines import PIPELINES, Pipeline
 
 from .chemistry.builders import SUBSET, provenance
+from .pipelines.repository import (
+    CompositeChildPipeline,
+    RepositoryCompositePipeline,
+    RepositoryModel,
+    RepositoryModelPipeline,
+    RepositoryProcessor,
+    RepositoryProcessorConfig,
+    ShiftedChildPipeline,
+)
+
+
+@pytest.fixture
+def register_model(request: pytest.FixtureRequest):
+    r"""Register a test model without disturbing shared Config defaults or lazy imports."""
+
+    def register(id: str, *, model: type[Model], processor: type[Processor]):
+        registration = MODELS.register(id, model=model, processor=processor)
+        request.addfinalizer(lambda: MODELS.pop(registration.id))
+        return registration
+
+    return register
+
+
+@pytest.fixture
+def register_pipeline(request: pytest.FixtureRequest):
+    r"""Register a Pipeline and its optional task default for one test."""
+
+    def register(id: str, *, pipeline: type[Pipeline], model_architecture: str | None = None):
+        registration = PIPELINES.register(id, pipeline=pipeline, model_architecture=model_architecture)
+        request.addfinalizer(lambda: PIPELINES.pop(registration.id))
+        return registration
+
+    return register
+
+
+@pytest.fixture
+def repository_model(register_model, register_pipeline) -> RepositoryModel:
+    register_model("test_repository", model=RepositoryModel, processor=RepositoryProcessor)
+    register_pipeline("test_model_pipeline", pipeline=RepositoryModelPipeline, model_architecture="test_repository")
+    return RepositoryModel()
+
+
+@pytest.fixture
+def repository_processor() -> RepositoryProcessor:
+    return RepositoryProcessor(RepositoryProcessorConfig({"scale": 2}), dtype=torch.float16)
+
+
+@pytest.fixture
+def repository_pipeline(
+    repository_model: RepositoryModel,
+    repository_processor: RepositoryProcessor,
+) -> RepositoryModelPipeline:
+    return RepositoryModelPipeline(model=repository_model, processor=repository_processor)
+
+
+@pytest.fixture
+def composite_pipelines(register_pipeline) -> None:
+    register_pipeline("test_composite_child", pipeline=CompositeChildPipeline)
+    register_pipeline("test_shifted_child", pipeline=ShiftedChildPipeline)
+    register_pipeline("test_composite_pipeline", pipeline=RepositoryCompositePipeline)
+
+
+@pytest.fixture
+def alphafold2_values() -> Callable[[bool, bool], dict]:
+    r"""One-block AlphaFold2 configuration for model and runner tests."""
+
+    def build(multimer: bool, pae: bool) -> dict:
+        return {
+            "template": None,
+            "evoformer": {
+                "num_blocks": 1,
+                "num_extra_msa_blocks": 0,
+                "msa_size": 8,
+                "extra_msa_size": 8,
+                "pair_size": 8,
+                "single_size": 8,
+                "block": {
+                    "msa_row_attention_with_pair_bias": {"num_attention_heads": 1, "dropout": 0.0},
+                    "msa_transition": {"expansion": 2},
+                    "outer_product_mean": {"first": multimer, "hidden_size": 4},
+                    "triangle_multiplication_outgoing": {"hidden_size": 4},
+                    "triangle_attention_starting_node": {"num_attention_heads": 1, "head_size": 4, "dropout": 0.0},
+                    "pair_transition": {"expansion": 2},
+                },
+            },
+            "structure_module": {
+                "dropout": 0.0,
+                "hidden_size": 8,
+                "num_attention_heads": 1,
+                "num_blocks": 1,
+                "num_transition_projections": 1,
+                "num_query_key_points": 1,
+                "num_value_points": 1,
+                "scalar_query_key_size": 2,
+                "scalar_value_size": 2,
+                "sidechain": {"hidden_size": 8, "num_blocks": 1},
+            },
+            "heads": {
+                "distogram": {"num_bins": 4},
+                "predicted_aligned_error": {"enabled": pae, "num_pae_bins": 4},
+                "predicted_lddt": {"num_plddt_bins": 4, "hidden_size": 8},
+            },
+            "msa": {
+                "max_msa_clusters": 1,
+                "max_extra_msa": 0,
+                "masked_msa_enabled": False,
+                "resample_msa_in_recycling": False,
+            },
+            "num_recycles": 1,
+        }
+
+    return build
 
 
 def _beta_backbone() -> np.ndarray:
@@ -121,7 +238,6 @@ def polymers():
     ``CB``) and no bond. A component's monomer type comes from its id: an amino-acid id is protein, ``A C G U N`` RNA,
     ``DA DC DG DT DN`` DNA, any other id none. An entity with a typed component is a polymer, else a non-polymer.
     """
-
     from ofoldx.data.molecular import MolecularSystem, SystemArrays
     from ofoldx.provenance import Basis, Resolution, state
 
@@ -146,8 +262,6 @@ def polymers():
         sizes = {"system": 1, "entity": len(entities), "instance": len(chains), "component": len(names)}
         sizes |= {"atom": 2 * len(names), "transform": 1}
         columns = {}
-        from ofoldx.data.validation import SYSTEM_COLUMNS, is_state_column
-
         for name, (dtype, axis, trailing, leading, symbols) in SYSTEM_COLUMNS.items():
             rows = sizes.get(axis.removesuffix("+1"), 0) + axis.endswith("+1")
             fill = unknown if is_state_column(name) else -1 if symbols or name == "component_port" else 0
@@ -176,7 +290,7 @@ def polymers():
             "transform_code": np.array([-1]),
             "transform_state": np.array([defined]),
         }
-        symbols = {name: () for name in ("chem_comp_type", "connection_type", "parent", "one_letter", "polymer_type")}
+        symbols = {name: () for name in ("connection_type", "parent", "polymer_type")}
         symbols |= {"entity": tuple(entities), "instance": tuple(name for name, _, _ in chains), "component": family}
         return MolecularSystem.from_arrays(SystemArrays(symbols | {"atom": ("CA", "CB")}, columns))
 
@@ -223,7 +337,8 @@ def library(ccd_artifact) -> ComponentLibrary:
 def peptide(library) -> Callable[..., Structure]:
     r"""``peptide("ALA", "MSE", ..., copies=1, ligands=("ACT",))``: chains ``A``, ``B``, … of those residues (``copies``
     instances of entity ``P``) and one instance per ligand after them, every atom placed at its reference coordinates
-    shifted 4 Å per component, evidence OBSERVED."""
+    shifted 4 Å per component, evidence OBSERVED.
+    """
 
     def build(*components: str, copies: int = 1, ligands: tuple[str, ...] = ()) -> Structure:
         entities: dict = {"P": PolymerSequence("polypeptide(L)", components)}
