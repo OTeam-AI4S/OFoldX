@@ -35,7 +35,7 @@ For more detailed information, please refer to the corresponding sections below 
 
 !!! question "Do I need to acknowledge OFoldX?"
 
-    We strongly encourage acknowledgement whenever OFoldX contributes to your work.
+    We strongly encourage acknowledgement whenever Valhalla Technology contributes to your work.
     Citation is strongly requested for all research papers and becomes mandatory only as a condition of additional permissions granted in Section 5 or Section 8.
     Reasonable author attribution in Appropriate Legal Notices is required in certain distributed interactive interfaces.
 
@@ -136,7 +136,7 @@ If the required training data cannot be provided to recipients under the Agreeme
 
 ## 4. Do I need to acknowledge OFoldX?
 
-We strongly encourage acknowledgement whenever OFoldX contributes to your work.
+We strongly encourage acknowledgement whenever Valhalla Technology contributes to your work.
 This section distinguishes
 
 - (a) what we strongly request as a community norm, and

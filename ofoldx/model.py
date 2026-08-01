@@ -25,7 +25,7 @@ Common lifecycle for registered OFoldX models.
 
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from functools import partial
 from inspect import get_annotations
 from typing import TYPE_CHECKING, Any, ClassVar, NotRequired, Protocol, Self, TypeAlias, cast
@@ -59,7 +59,6 @@ class TensorCollection(TypedTensorDict, dict):
 
     def to_tuple(self) -> tuple[Any, ...]:
         r"""Return populated values in field declaration order, omitting ``None``."""
-
         fields: dict[str, Any] = {}
         for cls in reversed(type(self).__mro__):
             if issubclass(cls, TypedTensorDict):
@@ -116,7 +115,6 @@ class Model(nn.Module):
                 initialization. ``None`` preserves each child Module's
                 construction-time backend.
         """
-
         self.initialize_parameters()
         if backend is not None:
             self.set_backend(backend)
@@ -129,9 +127,20 @@ class Model(nn.Module):
         unchanged. Subclasses may override it for architecture-specific rules.
         """
 
+    def repository_config(self) -> dict[str, Any]:
+        r"""Return the configuration stored in a model repository."""
+        return dict(self.config)
+
+    def repository_state_dict(self) -> dict[str, Tensor]:
+        r"""Return parameters owned by this repository, excluding separately referenced models."""
+        return self.state_dict()
+
+    def load_repository_state_dict(self, state_dict: Mapping[str, Tensor], *, token: str | None = None) -> None:
+        r"""Strictly restore repository parameters and any explicitly referenced models."""
+        self.load_state_dict(state_dict, strict=True, assign=True)
+
     def compilation_region_groups(self) -> CompilationRegionGroups:
         r"""Collect and validate regions declared explicitly by module owners."""
-
         root_modules = tuple(self.modules())
         root_module_ids = {id(module) for module in root_modules}
         groups = tuple(
@@ -177,7 +186,6 @@ class Model(nn.Module):
         Raises:
             ValueError: If ``backend`` is not supported.
         """
-
         if backend not in PUBLIC_BACKENDS:
             raise ValueError(f"backend must be one of: {', '.join(sorted(PUBLIC_BACKENDS))}")
         self._set_backend(backend)
@@ -191,10 +199,7 @@ class Model(nn.Module):
 
     @property
     def is_gradient_checkpointing(self) -> bool:
-        r"""
-        Whether gradient checkpointing is enabled on any repeated module.
-        """
-
+        r"""Whether gradient checkpointing is enabled on any repeated module."""
         return any(
             hasattr(module, "gradient_checkpointing") and module.gradient_checkpointing for module in self.modules()
         )
@@ -211,7 +216,6 @@ class Model(nn.Module):
         Raises:
             ValueError: If this model has no checkpointable repeated module.
         """
-
         checkpoint_function = partial(checkpoint, use_reentrant=False)
         found = False
         for module in self.modules():
@@ -231,7 +235,6 @@ class Model(nn.Module):
         Returns:
             This model.
         """
-
         for module in self.modules():
             if hasattr(module, "gradient_checkpointing"):
                 cast(_GradientCheckpointingModule, module).gradient_checkpointing = False
