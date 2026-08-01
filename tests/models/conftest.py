@@ -27,6 +27,7 @@ import numpy as np
 import pytest
 import torch
 
+from ofoldx import AutoModel, AutoProcessor, save_model
 from ofoldx.data.structure import CoordinateEvidence, Structure, replace_coordinates
 
 
@@ -55,3 +56,13 @@ def placed() -> Callable[..., Structure]:
 
     return build
 
+
+@pytest.fixture
+def native_repository_roundtrip():
+    def roundtrip(model, processor, directory):
+        save_model(directory, model=model, processor=processor)
+        loaded = AutoModel.from_pretrained(directory, device="cpu", dtype=torch.float64, backend="eager")
+        loaded_processor = AutoProcessor.from_pretrained(directory, device="cpu", dtype=torch.float64)
+        return loaded, loaded_processor
+
+    return roundtrip

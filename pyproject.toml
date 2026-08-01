@@ -49,6 +49,7 @@ dependencies = [
   "chanfig>=0.0.117",
   "chembl-structure-pipeline",
   "danling>=0.4.11",
+  "filelock>=3.32.3",
   "gemmi",
   "huggingface-hub>=0.24",
   "multimolecule>=0.2.3",
@@ -70,7 +71,12 @@ urls.repository = "https://github.com/OTeam-AI4S/OFoldX"
 
 [tool.setuptools]
 packages.find.include = [ "ofoldx*" ]
-package-data.ofoldx = [ "reference/space_groups/space_group_operators.json", "py.typed" ]
+package-data.ofoldx = [
+  "reference/space_groups/space_group_operators.json",
+  "licenses/*.md",
+  "models/*/README*.md",
+  "py.typed",
+]
 
 [tool.setuptools_scm]
 write_to = "ofoldx/_version.py"

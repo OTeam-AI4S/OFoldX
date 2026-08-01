@@ -24,8 +24,11 @@ from __future__ import annotations
 from collections.abc import Callable, Mapping
 from pathlib import Path
 
+import chanfig
 import numpy as np
 import pytest
+import torch
+from torch import nn
 
 from ofoldx.chemistry.construction import Molecule, PolymerSequence, Recipe, build_system
 from ofoldx.chemistry.definitions import (
@@ -39,11 +42,89 @@ from ofoldx.chemistry.definitions import (
 from ofoldx.data import Structure
 from ofoldx.data.molecular import DefinitionScope
 from ofoldx.data.structure import CoordinateEvidence, replace_coordinates
+from ofoldx.data.validation import SYSTEM_COLUMNS, is_state_column
 from ofoldx.errors import InvalidRequestError
 from ofoldx.io.cif import read_cif
 from ofoldx.io.mmcif.decode import decode_components
+from ofoldx.models.base import Model, Processor
+from ofoldx.models.registry import MODELS
+from ofoldx.pipelines import PIPELINES, FoldPipeline, ModelPipeline
 
 from .chemistry.builders import SUBSET, provenance
+
+
+class RepositoryConfig(chanfig.Config):
+    width: int = 3
+
+
+class RepositoryProcessorConfig(chanfig.Config):
+    scale: int = 1
+
+
+class RepositoryModel(Model):
+    config_class = RepositoryConfig
+
+    def __init__(self, config: RepositoryConfig | None = None) -> None:
+        config = RepositoryConfig() if config is None else config
+        super().__init__(config)
+        self.weight = nn.Parameter(torch.arange(config.width, dtype=torch.float32))
+        self.bias = nn.Parameter(torch.arange(config.width, dtype=torch.float32) + config.width)
+
+
+class RepositoryProcessor(Processor):
+    config_class = RepositoryProcessorConfig
+    config: RepositoryProcessorConfig
+
+    def __init__(
+        self,
+        config: RepositoryProcessorConfig | None = None,
+        *,
+        device: torch.device | str | None = None,
+        dtype: torch.dtype | None = None,
+    ) -> None:
+        super().__init__(device=device, dtype=dtype)
+        self.config = RepositoryProcessorConfig() if config is None else config
+
+
+MODELS.register("test_repository", model=RepositoryModel, processor=RepositoryProcessor)
+
+
+class RepositoryModelPipeline(ModelPipeline[Model, Processor], FoldPipeline):
+    model_architecture = "test_repository"
+
+    def prepare(self, input: torch.Tensor) -> torch.Tensor:
+        return input * self.processor.config.scale
+
+    def forward(self, input: torch.Tensor) -> torch.Tensor:
+        return input * self.model.weight + self.model.bias
+
+    def postprocess(self, input: torch.Tensor, output: torch.Tensor) -> torch.Tensor:
+        return output
+
+    def fold(self, input: torch.Tensor) -> torch.Tensor:
+        prepared = self.prepare(input)
+        return self.postprocess(prepared, self.forward(prepared))
+
+
+PIPELINES.register("test_model_pipeline", pipeline=RepositoryModelPipeline, model_architecture="test_repository")
+
+
+@pytest.fixture
+def repository_model() -> RepositoryModel:
+    return RepositoryModel()
+
+
+@pytest.fixture
+def repository_processor() -> RepositoryProcessor:
+    return RepositoryProcessor(RepositoryProcessorConfig({"scale": 2}), dtype=torch.float16)
+
+
+@pytest.fixture
+def repository_pipeline(
+    repository_model: RepositoryModel,
+    repository_processor: RepositoryProcessor,
+) -> RepositoryModelPipeline:
+    return RepositoryModelPipeline(model=repository_model, processor=repository_processor)
 
 
 def _beta_backbone() -> np.ndarray:
@@ -119,7 +200,6 @@ def polymers():
     ``CB``) and no bond. A component's monomer type comes from its id: an amino-acid id is protein, ``A C G U N`` RNA,
     ``DA DC DG DT DN`` DNA, any other id none. An entity with a typed component is a polymer, else a non-polymer.
     """
-
     from ofoldx.data.molecular import MolecularSystem, SystemArrays
     from ofoldx.provenance import Basis, Resolution, state
 
@@ -144,8 +224,6 @@ def polymers():
         sizes = {"system": 1, "entity": len(entities), "instance": len(chains), "component": len(names)}
         sizes |= {"atom": 2 * len(names), "transform": 1}
         columns = {}
-        from ofoldx.data.validation import SYSTEM_COLUMNS, is_state_column
-
         for name, (dtype, axis, trailing, leading, symbols) in SYSTEM_COLUMNS.items():
             rows = sizes.get(axis.removesuffix("+1"), 0) + axis.endswith("+1")
             fill = unknown if is_state_column(name) else -1 if symbols or name == "component_port" else 0
@@ -174,7 +252,7 @@ def polymers():
             "transform_code": np.array([-1]),
             "transform_state": np.array([defined]),
         }
-        symbols = {name: () for name in ("chem_comp_type", "connection_type", "parent", "one_letter", "polymer_type")}
+        symbols = {name: () for name in ("connection_type", "parent", "polymer_type")}
         symbols |= {"entity": tuple(entities), "instance": tuple(name for name, _, _ in chains), "component": family}
         return MolecularSystem.from_arrays(SystemArrays(symbols | {"atom": ("CA", "CB")}, columns))
 
@@ -221,7 +299,8 @@ def library(ccd_artifact) -> ComponentLibrary:
 def peptide(library) -> Callable[..., Structure]:
     r"""``peptide("ALA", "MSE", ..., copies=1, ligands=("ACT",))``: chains ``A``, ``B``, … of those residues (``copies``
     instances of entity ``P``) and one instance per ligand after them, every atom placed at its reference coordinates
-    shifted 4 Å per component, evidence OBSERVED."""
+    shifted 4 Å per component, evidence OBSERVED.
+    """
 
     def build(*components: str, copies: int = 1, ligands: tuple[str, ...] = ()) -> Structure:
         entities: dict = {"P": PolymerSequence("polypeptide(L)", components)}

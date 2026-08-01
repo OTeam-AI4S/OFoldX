@@ -31,10 +31,24 @@ if TYPE_CHECKING:
     from ._version import version
     from .chemistry import PolymerSequence
     from .data import MolecularSystem, Structure
-    from .models.base import Model, Processor
+    from .hub import save_model
+    from .models import AutoModel, AutoProcessor, Model, Processor
     from .models.conditions import Hotspot, SymbolicBond
     from .modules.backend import Backend
     from .msa import MSA
+    from .pipelines import (
+        AutoPipeline,
+        AutoPipelineForDesign,
+        AutoPipelineForFold,
+        AutoPipelineForPack,
+        AutoPipelineForScore,
+        DesignPipeline,
+        FoldPipeline,
+        PackPipeline,
+        Pipeline,
+        ScorePipeline,
+        pipeline,
+    )
     from .results import (
         AutoregressiveProbabilityResult,
         DesignAndPackResult,
@@ -58,6 +72,15 @@ if TYPE_CHECKING:
 _EXPORTS = {
     "__version__": ("._version", "__version__"),
     "version": ("._version", "version"),
+    "pipeline": (".pipelines", "pipeline"),
+    "save_model": (".hub", "save_model"),
+    "AutoPipeline": (".pipelines", "AutoPipeline"),
+    "AutoPipelineForFold": (".pipelines", "AutoPipelineForFold"),
+    "AutoPipelineForDesign": (".pipelines", "AutoPipelineForDesign"),
+    "AutoPipelineForScore": (".pipelines", "AutoPipelineForScore"),
+    "AutoPipelineForPack": (".pipelines", "AutoPipelineForPack"),
+    "AutoModel": (".models", "AutoModel"),
+    "AutoProcessor": (".models", "AutoProcessor"),
     "MSA": (".msa", "MSA"),
     "Hotspot": (".models.conditions", "Hotspot"),
     "MolecularSystem": (".data", "MolecularSystem"),
@@ -65,9 +88,14 @@ _EXPORTS = {
     "Structure": (".data", "Structure"),
     "SymbolicBond": (".models.conditions", "SymbolicBond"),
     "Template": (".templates", "Template"),
-    "Model": (".models.base", "Model"),
+    "DesignPipeline": (".pipelines", "DesignPipeline"),
+    "FoldPipeline": (".pipelines", "FoldPipeline"),
+    "PackPipeline": (".pipelines", "PackPipeline"),
+    "Pipeline": (".pipelines", "Pipeline"),
+    "ScorePipeline": (".pipelines", "ScorePipeline"),
+    "Model": (".models", "Model"),
     "Backend": (".modules.backend", "Backend"),
-    "Processor": (".models.base", "Processor"),
+    "Processor": (".models", "Processor"),
     "AutoregressiveProbabilityResult": (".results", "AutoregressiveProbabilityResult"),
     "DesignAndPackResult": (".results", "DesignAndPackResult"),
     "DesignCandidate": (".results", "DesignCandidate"),
@@ -84,6 +112,8 @@ _EXPORTS = {
     "ScoreResult": (".results", "ScoreResult"),
     "best": (".results", "best"),
 }
+
+__all__ = tuple(_EXPORTS)
 
 
 def __getattr__(name):

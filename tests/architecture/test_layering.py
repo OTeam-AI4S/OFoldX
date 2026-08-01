@@ -72,16 +72,23 @@ FROZEN_WRITES = (("dataclasses", "replace"), ("copy", "replace"))
 #: fails, so the list only shrinks.
 EXEMPT: dict[str, dict[str, str]] = {
     "L6-no-local-imports": {
+        "ofoldx/hub/artifacts.py": "huggingface_hub and safetensors.torch deferred to save_model",
+        "ofoldx/models/auto.py": "ofoldx.hub.model deferred to repository loads",
         "ofoldx/modules/backend/_apex.py": "optional accelerator backend (apex) imported only when selected",
         "ofoldx/modules/backend/_cueq.py": "optional accelerator backend (cuequivariance) imported only when selected",
         "ofoldx/modules/backend/_deepspeed.py": "optional accelerator backend (deepspeed) imported only when selected",
         "ofoldx/modules/backend/attention.py": "breaks the cycle with modules.attention.multihead, which imports it",
         "ofoldx/modules/backend/knn.py": "sibling modules functional and geometry deferred to the eager reference path",
+        "ofoldx/pipelines/composite.py": "ofoldx.hub (huggingface_hub) deferred to save",
+        "ofoldx/pipelines/model.py": "ofoldx.hub (huggingface_hub) deferred to save",
     },
     "L9-typed-failures": {
         "ofoldx/models/base.py": "Model lifecycle and Processor dtype checks raise ValueError/TypeError",
-        "ofoldx/models/convert.py": "ConvertConfig dtype resolution raises ValueError",
+        "ofoldx/models/registry.py": "family registration raises ValueError for an empty or duplicate id",
+        "ofoldx/models/auto.py": "AutoModel and AutoProcessor argument checks raise TypeError/ValueError",
+        "ofoldx/models/convert.py": "ConvertConfig and save_repository raise ValueError",
         "ofoldx/models/targets.py": "teacher forcing truth coverage check raises ValueError",
+        "ofoldx/models/training.py": "batch target coverage checks raise ValueError",
     },
 }
 

@@ -26,12 +26,15 @@ from __future__ import annotations
 import pytest
 import torch
 import torch.nn.functional as F
+from huggingface_hub.errors import HFValidationError
 
+import ofoldx
 from ofoldx.data.tokenization import TOKEN_INDEX, TOKENS
 from ofoldx.models.convert import (
     ConvertConfig,
     canonical_word_embeddings,
     canonicalize_feature_projections,
+    save_repository,
     source_vocabulary_projection,
 )
 
@@ -125,3 +128,38 @@ class TestCanonicalWordEmbeddings:
         actual = F.linear(normalized, state["proj.weight"], state["proj.bias"])
 
         torch.testing.assert_close(actual, expected)
+
+
+class TestSaveRepository:
+    def test_failed_upload_keeps_repository(self, tmp_path, repository_pipeline):
+        destination = tmp_path / "converted"
+        destination.mkdir()
+        caller_license = destination / "license.md"
+        caller_license.write_text("Caller AGPL notice\n")
+
+        with pytest.raises(HFValidationError):
+            save_repository(
+                repository_pipeline,
+                destination,
+                repo_id="invalid repository name",
+            )
+
+        assert caller_license.read_text() == "Caller AGPL notice\n"
+        assert (destination / "license-faq.md").is_file()
+        assert not (destination / "conversion.json").exists()
+        assert isinstance(ofoldx.pipeline("fold", model=destination, backend="eager"), type(repository_pipeline))
+
+    def test_missing_notice_keeps_existing_export(self, tmp_path, repository_pipeline):
+        destination = tmp_path / "converted"
+        save_repository(repository_pipeline, destination)
+        scale = repository_pipeline.processor.config.scale
+        repository_pipeline.processor.config.scale = scale + 1
+
+        with pytest.raises(FileNotFoundError):
+            save_repository(
+                repository_pipeline,
+                destination,
+                license_files=(tmp_path / "missing-license",),
+            )
+
+        assert ofoldx.AutoProcessor.from_pretrained(destination).config.scale == scale
