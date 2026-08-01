@@ -119,6 +119,7 @@ class TestModelDocumentation:
                 "proteinmpnn",
                 {"ProteinMpnnModel", "ProteinMpnnProcessor", "ProteinMpnnPipeline", "ProteinMpnnDesignAndPackPipeline"},
             ),
+            ("membranempnn", {"MembraneMpnnPipeline", "ProteinMpnnInput", "ProteinMpnnOutput"}),
         ],
     )
     def test_model_page_documents_user_interfaces(self, family, public_members):
