@@ -23,13 +23,17 @@
 
 from __future__ import annotations
 
+from contextlib import nullcontext
 
 import numpy as np
 import pytest
 
+from ofoldx.chemistry.construction import PolymerSequence, Recipe, build_system
 from ofoldx.data.molecular import EndpointState, MolecularSystem, MonomerType
 from ofoldx.data.structure import CoordinateEvidence, Structure
+from ofoldx.data.tokenization import TOKEN_INDEX, TOKENS
 from ofoldx.errors import ContradictionError, InsufficientInformationError, InvalidRequestError
+from ofoldx.models.alphafold3 import AlphaFold3Processor
 from ofoldx.models.layout import LayoutTable, slot_map, token_layout
 from ofoldx.models.preparation import (
     ConformerSource,
@@ -43,6 +47,8 @@ from ofoldx.models.preparation import (
     missing_reference,
     reference_conformers,
 )
+from ofoldx.models.protenix import ProtenixProcessor
+from ofoldx.msa import MSA, IndexedMsaLoader
 
 PROTEIN = MonomerType.PROTEIN
 TABLE = LayoutTable(
@@ -71,6 +77,80 @@ def rebuilt(structure: Structure, **cells) -> Structure:
     for column, (index, value) in cells.items():
         arrays.columns[column][index] = value
     return Structure.from_arrays(MolecularSystem.from_arrays(arrays), structure.build())
+
+
+class TestMsaPreparation:
+    @pytest.fixture(params=[AlphaFold3Processor, ProtenixProcessor], ids=["af3", "protenix"])
+    def processor(self, request):
+        return request.param()
+
+    @pytest.fixture
+    def structure(self, library, placed):
+        def build(length):
+            system, _, _ = build_system(
+                Recipe(
+                    {
+                        "P": PolymerSequence("polypeptide(L)", ("ALA",) * 5),
+                        "Q": PolymerSequence("polypeptide(L)", ("GLY",) * length),
+                    },
+                    {"A": "P", "B": "Q"},
+                ),
+                library,
+            )
+            return placed(system)
+
+        return build
+
+    @pytest.mark.parametrize(
+        "length,cropped,read",
+        [(2, False, False), (5, True, False), (5, False, True)],
+        ids=["short-chain", "cropped-chain", "fed-chain"],
+    )
+    def test_lazy_pools(self, structure, tmp_path, processor, length, cropped, read):
+        target = structure(length)
+        directory = tmp_path / "active"
+        directory.mkdir()
+        (directory / "pairing.a3m").write_text(">query\nAAAAA\n")
+        (directory / "non_pairing.a3m").write_text(">query\nAAAAA\n>hit\nGAAAA\n")
+        pools = IndexedMsaLoader({"AAAAA": "active", "G" * length: "missing"}, tmp_path)(target)
+        cropper = (lambda structure, layout, **kwargs: layout.token_component < 5) if cropped else None
+        with pytest.raises(FileNotFoundError) if read else nullcontext():
+            prepared = processor.prepare_input(
+                target, msa=pools, cropper=cropper, generator=np.random.default_rng(1016)
+            )
+            assert prepared.features.msa_tokens[0, 1, 0] == TOKEN_INDEX["G"]
+            profile = prepared.features.token_features[0, 0, len(TOKENS) : -1]
+            assert profile[TOKEN_INDEX["A"]] == profile[TOKEN_INDEX["G"]] == 0.5
+
+    @pytest.mark.parametrize("length,paired", [(2, False), (4, False), (5, True)])
+    def test_pairing_admission(self, structure, processor, length, paired):
+        target = structure(length)
+        pools = {}
+        for name, entity, query, unpaired, paired_row in (
+            ("A", "P", "AAAAA", "DDDDD", "CCCCC"),
+            ("B", "Q", "G" * length, "V" * length, "T" * length),
+        ):
+            counts = np.zeros((2, len(query)), dtype=np.uint32)
+            counts[1, 0] = 3
+            pools[name] = MSA(
+                entity,
+                (query, unpaired),
+                counts,
+                (query, paired_row),
+                counts.copy(),
+                ("query", "UniRef100_A_9606"),
+            )
+        reference = processor.prepare_input(target, msa={"A": pools["A"]}).features
+        actual = processor.prepare_input(target, msa=pools).features
+        rows = ["AAAAA", "CCCCC", "DDDDD"] if paired else ["AAAAA", "DDDDD"]
+        assert actual.msa_tokens[0, :, :5].tolist() == [[TOKEN_INDEX[letter] for letter in row] for row in rows]
+        msa_features = slice(len(TOKENS), None)
+        actual_msa = actual.token_features[0, :5, msa_features]
+        reference_msa = reference.token_features[0, :5, msa_features]
+        assert actual_msa.tolist() == reference_msa.tolist()
+        if not paired:
+            assert actual.msa_tokens.tolist() == reference.msa_tokens.tolist()
+            assert actual.msa_deletion_counts.tolist() == reference.msa_deletion_counts.tolist()
 
 
 class TestRegenerationScope:
@@ -155,7 +235,7 @@ class TestReferenceConformers:
     def test_pool_coordinates(self, peptide):
         structure = peptide("ALA")
         slots = prepared(structure, RegenerationScope.none(structure.system)).context.slots
-        coordinates, source, _ = reference_conformers(structure, slots, embed=np.zeros(1, dtype=bool), seed=0)
+        coordinates, source, _ = reference_conformers(structure, slots, embed=np.zeros(1, dtype=bool), seed=1016)
         pool, _ = structure.system.reference_coordinates()
         np.testing.assert_array_equal(coordinates, pool[slots.atom])
         assert (source == ConformerSource.REFERENCE).all()
@@ -165,7 +245,7 @@ class TestReferenceConformers:
         beta = int(np.flatnonzero(structure.system.text("atom", structure.system.atom_symbol) == "CB")[0])
         extra = rebuilt(structure, atom_reference_row=(beta, -1))
         slots = prepared(extra, RegenerationScope.none(extra.system)).context.slots
-        _, source, _ = reference_conformers(extra, slots, embed=np.zeros(1, dtype=bool), seed=0)
+        _, source, _ = reference_conformers(extra, slots, embed=np.zeros(1, dtype=bool), seed=1016)
         assert (source == ConformerSource.REFERENCE).all()
 
     def test_missing_not_embedded(self, peptide):
@@ -174,4 +254,4 @@ class TestReferenceConformers:
         assert missing_reference(missing.system).tolist() == [True]
         slots = prepared(missing, RegenerationScope.none(missing.system)).context.slots
         with pytest.raises(InsufficientInformationError, match="prepare_reference_missing"):
-            reference_conformers(missing, slots, embed=np.zeros(1, dtype=bool), seed=0)
+            reference_conformers(missing, slots, embed=np.zeros(1, dtype=bool), seed=1016)
