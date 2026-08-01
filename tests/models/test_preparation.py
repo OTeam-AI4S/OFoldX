@@ -45,6 +45,7 @@ from ofoldx.errors import (
 from ofoldx.functions.symmetry import symmetry_radial_axis, symmetry_rotation_tensor
 from ofoldx.models.alphafold3 import AlphaFold3Processor
 from ofoldx.models.chai1 import Chai1Processor
+from ofoldx.models.esmfold2 import EsmFold2Processor
 from ofoldx.models.layout import LayoutTable, slot_map, token_layout
 from ofoldx.models.mol1 import Mol1Processor
 from ofoldx.models.ofantibody import OFAntibodyProcessor
@@ -295,6 +296,7 @@ class TestReferenceInputs:
         [
             pytest.param(AlphaFold3Processor, True, id="alphafold3"),
             pytest.param(Chai1Processor, True, id="chai1"),
+            pytest.param(EsmFold2Processor, True, id="esmfold2"),
             pytest.param(OpenFold3Processor, True, id="openfold3"),
             pytest.param(Mol1Processor, False, id="mol1"),
             pytest.param(OFAntibodyProcessor, False, id="ofantibody"),
