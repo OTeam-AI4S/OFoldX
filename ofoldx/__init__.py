@@ -31,10 +31,10 @@ if TYPE_CHECKING:
     from ._version import version
     from .chemistry import PolymerSequence
     from .data import MolecularSystem, Structure
+    from .functions.backend import Backend
     from .hub import save_model
     from .models import AutoModel, AutoProcessor, Model, Processor
     from .models.conditions import Hotspot, SymbolicBond
-    from .functions.backend import Backend
     from .msa import MSA
     from .pipelines import (
         AutoPipeline,
@@ -66,6 +66,7 @@ if TYPE_CHECKING:
         ScoreResult,
         best,
     )
+    from .runners import Runner
     from .templates import Template
 
 
@@ -111,6 +112,7 @@ _EXPORTS = {
     "Scored": (".results", "Scored"),
     "ScoreResult": (".results", "ScoreResult"),
     "best": (".results", "best"),
+    "Runner": (".runners", "Runner"),
 }
 
 __all__ = tuple(sorted(_EXPORTS))
