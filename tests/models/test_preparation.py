@@ -23,13 +23,14 @@ r"""Behavior of ofoldx.models.preparation."""
 
 from __future__ import annotations
 
-
 import numpy as np
 import pytest
 
-from ofoldx.data.molecular import EndpointState, MolecularSystem, MonomerType
+from ofoldx.chemistry.construction import Molecule, PolymerSequence, Recipe, build_system
+from ofoldx.chemistry.definitions import ChemicalComponent, define_component
+from ofoldx.data.molecular import AtomSite, DefinitionScope, EndpointState, MolecularSystem, MonomerType
 from ofoldx.data.structure import CoordinateEvidence, Structure
-from ofoldx.errors import ContradictionError, InsufficientInformationError, InvalidRequestError
+from ofoldx.errors import ContradictionError, InsufficientInformationError, InvalidRequestError, RecordKind
 from ofoldx.models.layout import LayoutTable, slot_map, token_layout
 from ofoldx.models.preparation import (
     ConformerSource,
@@ -43,6 +44,8 @@ from ofoldx.models.preparation import (
     missing_reference,
     reference_conformers,
 )
+from ofoldx.provenance import SubjectKind
+from tests.chemistry.builders import make_items
 
 PROTEIN = MonomerType.PROTEIN
 TABLE = LayoutTable(
@@ -53,6 +56,19 @@ TABLE = LayoutTable(
     hydrogens="exclude",
     per_atom_components="none",
     exclude_designated_leaving=False,
+    centre_atom={PROTEIN: "CA"},
+    frame_atoms={},
+    representative={},
+    representative_default={},
+)
+ALL_ATOM_TABLE = LayoutTable(
+    family="test_all_atom",
+    monomer_types={PROTEIN: 0},
+    residue_slots=None,
+    monomer_slots=None,
+    hydrogens="exclude",
+    per_atom_components="nonstandard",
+    exclude_designated_leaving=True,
     centre_atom={PROTEIN: "CA"},
     frame_atoms={},
     representative={},
@@ -71,6 +87,34 @@ def rebuilt(structure: Structure, **cells) -> Structure:
     for column, (index, value) in cells.items():
         arrays.columns[column][index] = value
     return Structure.from_arrays(MolecularSystem.from_arrays(arrays), structure.build())
+
+
+def mos_component(charges: tuple[object, ...] = ("?", -1, -2, -2, 0)) -> ChemicalComponent:
+    r"""wwPDB CCD ``MOS`` (dioxidosulfanylidenemolybdenum), whose transition-metal ``MO`` charge is ``?``."""
+    return define_component(
+        make_items(
+            {"id": "MOS", "type": "NON-POLYMER"},
+            atoms={
+                "atom_id": ("MO", "S", "O1", "O2", "H1"),
+                "type_symbol": ("MO", "S", "O", "O", "H"),
+                "charge": charges,
+                "pdbx_aromatic_flag": ("N",) * 5,
+                "pdbx_leaving_atom_flag": ("N",) * 5,
+                "pdbx_stereo_config": ("N",) * 5,
+                "pdbx_model_Cartn_x_ideal": (0.202, -0.758, -1.175, 0.840, -1.979),
+                "pdbx_model_Cartn_y_ideal": (0.135, 0.633, 0.674, 1.666, 0.612),
+                "pdbx_model_Cartn_z_ideal": (-0.296, 1.813, -1.050, -0.367, 1.721),
+            },
+            bonds={
+                "atom_id_1": ("MO", "MO", "MO", "S"),
+                "atom_id_2": ("S", "O1", "O2", "H1"),
+                "value_order": ("SING", "DOUB", "DOUB", "SING"),
+                "pdbx_aromatic_flag": ("N",) * 4,
+                "pdbx_stereo_config": ("N",) * 4,
+            },
+        ),
+        scope=DefinitionScope.ARCHIVE,
+    )
 
 
 class TestRegenerationScope:
@@ -150,12 +194,41 @@ class TestGate:
         with pytest.raises(InsufficientInformationError, match="prepare_unknown_feature"):
             gate(unknown, slots, GatingPolicy(required_states=frozenset({"formal_charge"})))
 
+    def test_unknown_metal_charge_admission(self, library, placed):
+        mos = mos_component()
+        recipe = Recipe(
+            {"P": PolymerSequence("polypeptide(L)", ("ALA", "GLY")), "L": Molecule(("MOS",))},
+            {"A": "P", "B": "L"},
+        )
+        system, _, _ = build_system(recipe, library, components={"MOS": mos})
+        structure = placed(system)
+        slots = slot_map(system, token_layout(system, ALL_ATOM_TABLE), ALL_ATOM_TABLE)
+        required = frozenset({"atomic_number", "formal_charge"})
+        with pytest.raises(InsufficientInformationError, match="prepare_unknown_feature") as refused:
+            gate(structure, slots, GatingPolicy(required_states=required))
+        assert refused.value.detail["column"] == "formal_charge"
+
+        metal_policy = GatingPolicy(required_states=required, allow_unknown_metal_charge=True)
+        records = gate(structure, slots, metal_policy)
+        mo = int(system.atom_index([AtomSite("B", 0, "MO")])[0])
+        findings = records.where(code="prepare_unknown_metal_charge")
+        assert len(findings) == 1
+        assert findings[0].kind is RecordKind.FINDING
+        assert findings[0].subject == (SubjectKind.ATOM, mo)
+
+        nonmetal_unknown = mos_component(charges=(0, "?", -2, -2, 0))
+        bad_system, _, _ = build_system(recipe, library, components={"MOS": nonmetal_unknown})
+        bad_slots = slot_map(bad_system, token_layout(bad_system, ALL_ATOM_TABLE), ALL_ATOM_TABLE)
+        with pytest.raises(InsufficientInformationError, match="prepare_unknown_feature") as nonmetal_refused:
+            gate(placed(bad_system), bad_slots, metal_policy)
+        assert nonmetal_refused.value.detail["column"] == "formal_charge"
+
 
 class TestReferenceConformers:
     def test_pool_coordinates(self, peptide):
         structure = peptide("ALA")
         slots = prepared(structure, RegenerationScope.none(structure.system)).context.slots
-        coordinates, source, _ = reference_conformers(structure, slots, embed=np.zeros(1, dtype=bool), seed=0)
+        coordinates, source, _ = reference_conformers(structure, slots, embed=np.zeros(1, dtype=bool), seed=1016)
         pool, _ = structure.system.reference_coordinates()
         np.testing.assert_array_equal(coordinates, pool[slots.atom])
         assert (source == ConformerSource.REFERENCE).all()
@@ -165,7 +238,7 @@ class TestReferenceConformers:
         beta = int(np.flatnonzero(structure.system.text("atom", structure.system.atom_symbol) == "CB")[0])
         extra = rebuilt(structure, atom_reference_row=(beta, -1))
         slots = prepared(extra, RegenerationScope.none(extra.system)).context.slots
-        _, source, _ = reference_conformers(extra, slots, embed=np.zeros(1, dtype=bool), seed=0)
+        _, source, _ = reference_conformers(extra, slots, embed=np.zeros(1, dtype=bool), seed=1016)
         assert (source == ConformerSource.REFERENCE).all()
 
     def test_missing_not_embedded(self, peptide):
@@ -174,4 +247,4 @@ class TestReferenceConformers:
         assert missing_reference(missing.system).tolist() == [True]
         slots = prepared(missing, RegenerationScope.none(missing.system)).context.slots
         with pytest.raises(InsufficientInformationError, match="prepare_reference_missing"):
-            reference_conformers(missing, slots, embed=np.zeros(1, dtype=bool), seed=0)
+            reference_conformers(missing, slots, embed=np.zeros(1, dtype=bool), seed=1016)
