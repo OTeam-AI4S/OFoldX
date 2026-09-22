@@ -52,6 +52,7 @@ dependencies = [
   "filelock>=3.32.3",
   "gemmi",
   "huggingface-hub>=0.24",
+  "hydride",
   "multimolecule>=0.2.3",
   "numpy",
   "rdkit",
