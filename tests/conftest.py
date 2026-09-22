@@ -39,8 +39,9 @@ from ofoldx.chemistry.definitions import (
     load_library,
     write_artifact,
 )
+from ofoldx.chemistry.smiles import read_smiles
 from ofoldx.data import Structure
-from ofoldx.data.molecular import ELEMENTS, DefinitionScope
+from ofoldx.data.molecular import ELEMENTS, AtomSite, DefinitionScope
 from ofoldx.data.structure import CoordinateEvidence, replace_coordinates
 from ofoldx.data.validation import SYSTEM_COLUMNS, is_state_column
 from ofoldx.errors import InvalidRequestError
@@ -372,6 +373,46 @@ def peptide(library) -> Callable[..., Structure]:
             evidence=CoordinateEvidence.OBSERVED,
         )
         return structure
+
+    return build
+
+
+@pytest.fixture
+def ligand_complex(library):
+    r"""A fixed two-residue pocket around a four-heavy-atom ligand, optionally including a zinc ion."""
+
+    def build(code: str, smiles: str | None = None, *, zinc_shift: float | None = None) -> Structure:
+        receptor = PolymerSequence("polypeptide(L)", ("GLY", "GLY"))
+        entities: dict = {"P": receptor, "L": Molecule((code,))}
+        instances = {"A": "P", "B": "L"}
+        components = {} if smiles is None else {code: read_smiles(smiles, component_id=code).component}
+        if zinc_shift is not None:
+            entities["Z"] = Molecule(("ZN",))
+            instances["Z"] = "Z"
+        system, _, _ = build_system(Recipe(entities, instances), library, components)
+        sites = [AtomSite("A", 0, name) for name in ("N", "CA", "C")] + [AtomSite("A", 1, "CA")]
+        ligand_start = system.component_atom_ptr[system.instance_component_ptr[1]]
+        ligand_atoms = np.flatnonzero(system.atomic_number[ligand_start:] > 1) + ligand_start
+        atoms = np.concatenate((system.atom_index(sites), ligand_atoms))
+        coords: list[list[float]] = [
+            [0, 0, 0],
+            [1, 0, 0],
+            [1, 1, 0],
+            [2, 1, 0],
+            [0, 0, 2],
+            [1, 0, 2],
+            [1, 1, 2],
+            [2, 1, 2],
+        ]
+        if zinc_shift is not None:
+            coords.append([0, 0, 3 + zinc_shift])
+        return replace_coordinates(
+            Structure.unobserved(system),
+            atoms,
+            np.asarray(coords, dtype=np.float64),
+            scope=np.ones(len(system.atom_symbol), dtype=bool),
+            evidence=CoordinateEvidence.OBSERVED,
+        )[0]
 
     return build
 
