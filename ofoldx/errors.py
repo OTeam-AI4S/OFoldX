@@ -403,6 +403,8 @@ _TABLE = [
         INS,
         "an Unknown altloc at a position with lettered rows; the highest-occupancy rule meets an Unknown occupancy",
     ),
+    *_raise("altloc_no_coherent_state", INS, "no alternate assignment satisfies the available conformer constraints"),
+    *_raise("altloc_search_limit", RES, "a connected group of alternate conformers exhausts the search budget"),
     *_raise(
         "microheterogeneity_unobserved",
         INS,
@@ -420,6 +422,23 @@ _TABLE = [
         "its label on an occupancy tie",
         "bdbseq, 4jlj",
     ),
+    *_record(
+        "seqres_count_mismatch",
+        C,
+        "SEQRES count differs from the listed sequence",
+        payload={"seqres_count_mismatch": (("chain", TEXT), ("declared", INT), ("actual", INT))},
+    ),
+    *_record(
+        "undeclared_chain",
+        C,
+        "atom_site names a chain missing from struct_asym",
+        payload={"undeclared_chain": (("chain", TEXT), ("model", INT))},
+    ),
+    *_record("junction_inferred_from_coordinates", F, "a PDB polymer junction inferred from the two observed ports"),
+    *_record("pdb_junction_assumed", F, "a polymer junction accepted from geometry despite a PDB numbering gap"),
+    *_record("standard_junction_assumed", F, "a standard polymer junction assumed for unstated nstd_linkage"),
+    *_record("link_coordination_assumed", F, "a metal LINK assumed to be coordination"),
+    *_record("covalent_order_assumed", F, "a covalent connection of unstated order assumed to be single"),
     *_record("instance_unobserved", R, "declared asym with no observed atom"),
     *_record("conn_type_enumeration", C, "_struct_conn.conn_type_id enumeration; the row yields no declaration"),
     # Endpoints
@@ -618,7 +637,7 @@ _TABLE = [
         "definition_conflict element_differs_from_reference",
         C,
         "statements of one definition that cannot form one (an unkeyed atom, a bond naming an absent atom or itself, "
-        "duplicate rows that disagree) or two same-scope definitions that differ: withheld; observed vs definition "
+        "duplicate rows that disagree), incompatible graphs or same-scope conflicts: withheld; observed vs definition "
         "element (the dependent endpoint Unknowns are accounted under this "
         "conflict, never twice)",
         payload={"definition_conflict": (("id", TEXT),)},
@@ -686,10 +705,17 @@ _TABLE = [
     # Attachments — Unknown reasons (never raised by a read)
     *_record(
         "order_unknown symmetry_unknown kind_unknown junction_unresolved_nstd_linkage_unstated "
-        "junction_unresolved_nstd_linkage_yes junction_unresolved_no_family junction_unresolved_no_port",
+        "junction_unresolved_nstd_linkage_yes junction_unresolved_no_family junction_unresolved_no_port "
+        "junction_unresolved_missing_seqres",
         U,
         "insufficient source information",
         "1abz SIN 1 C4 – ASP 2 N, 5dgf",
+        cause=INSUFFICIENT,
+    ),
+    *_record(
+        "pdb_nonsequential_polymer_gap",
+        U,
+        "adjacent observed PDB ports have compatible geometry but nonconsecutive author numbering without SEQRES",
         cause=INSUFFICIENT,
     ),
     *_record(
@@ -838,6 +864,11 @@ _TABLE = [
         "a known identifier or number the format's columns cannot hold (a PDB chain, residue name, number or "
         "insertion code, atom name, altloc, serial, model serial, coordinate, charge): never cut; "
         "payload = the item, its value, the limit, the records",
+    ),
+    *_raise(
+        "write_definition_missing",
+        UNS,
+        "a required component definition is absent from both the output and the reference library",
     ),
     # records of WriteReport
     *_record(
