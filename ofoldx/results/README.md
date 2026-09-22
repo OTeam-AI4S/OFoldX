@@ -57,3 +57,5 @@ operations supported by its registered task and architecture.
 
 - [Pipelines](../pipelines/README.md): complete calls, stages, and design-and-pack composition.
 - [I/O](../io/README.md): native structures and format-aware writes.
+- [Metrics](../metrics/README.md): scientific measurements on predictions.
+- [Analysis](../analysis/README.md): sequence, structure, and diversity analyses.

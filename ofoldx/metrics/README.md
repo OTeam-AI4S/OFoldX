@@ -60,6 +60,7 @@ The [sequence functions][ofoldx.metrics.sequence] include recovery, compositions
 Sequence affinities account for alignment coverage and keep duplicates at unit similarity.
 [`ofoldx.metrics.secondary_structure`][ofoldx.metrics.secondary_structure] provides DSSP secondary structure, secondary-structure fractions, and label agreement.
 
+[Analysis](../analysis/README.md) provides candidate screening, liability annotations, SASA, and ranking.
 [Results](../results/README.md) retain units and molecular axes with reported scores.
 
 [ofoldx.metrics.confidence]: https://ofoldx.valtech.ai/metrics/confidence/#ofoldx.metrics.confidence
