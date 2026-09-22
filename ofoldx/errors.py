@@ -403,6 +403,8 @@ _TABLE = [
         INS,
         "an Unknown altloc at a position with lettered rows; the highest-occupancy rule meets an Unknown occupancy",
     ),
+    *_raise("altloc_no_coherent_state", INS, "no alternate assignment satisfies the available conformer constraints"),
+    *_raise("altloc_search_limit", RES, "a connected group of alternate conformers exhausts the search budget"),
     *_raise(
         "microheterogeneity_unobserved",
         INS,
