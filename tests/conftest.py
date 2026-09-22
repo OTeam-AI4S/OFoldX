@@ -21,14 +21,32 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
+from pathlib import Path
 
 import numpy as np
 import pytest
 from safetensors import safe_open
 from safetensors.numpy import save_file
 
+from ofoldx.chemistry.construction import Molecule, PolymerSequence, Recipe, build_system
+from ofoldx.chemistry.definitions import (
+    ChemicalComponent,
+    ComponentItems,
+    ComponentLibrary,
+    define_component,
+    load_library,
+    write_artifact,
+)
+from ofoldx.data import Structure
+from ofoldx.data.molecular import ELEMENTS, DefinitionScope
+from ofoldx.data.structure import CoordinateEvidence, replace_coordinates
 from ofoldx.errors import InvalidRequestError
+from ofoldx.io.cif import read_cif
+from ofoldx.io.mmcif.decode import decode_components
+from ofoldx.io.source import parse_source
+
+from .chemistry.builders import SUBSET, provenance
 
 
 def _beta_backbone() -> np.ndarray:
@@ -162,6 +180,123 @@ def polymers():
         symbols = {name: () for name in ("chem_comp_type", "connection_type", "parent", "one_letter", "polymer_type")}
         symbols |= {"entity": tuple(entities), "instance": tuple(name for name, _, _ in chains), "component": family}
         return MolecularSystem.from_arrays(SystemArrays(symbols | {"atom": ("CA", "CB")}, columns))
+
+    return build
+
+
+@pytest.fixture(scope="session")
+def ccd() -> Mapping[str, ComponentItems]:
+    r"""The CCD subset decoded through io, by component id."""
+    cif = read_cif(SUBSET)
+    return {
+        block.name: decode_components(block.categories, block=block.name).components[block.name] for block in cif.blocks
+    }
+
+
+@pytest.fixture(scope="session")
+def archive(ccd) -> Callable[[str], ChemicalComponent]:
+    r"""The ARCHIVE definition of a subset id (defined once per id)."""
+    cache: dict[str, ChemicalComponent] = {}
+
+    def get(component_id: str) -> ChemicalComponent:
+        if component_id not in cache:
+            cache[component_id] = define_component(ccd[component_id], scope=DefinitionScope.ARCHIVE)
+        return cache[component_id]
+
+    return get
+
+
+@pytest.fixture(scope="session")
+def ccd_artifact(ccd, archive, tmp_path_factory) -> Path:
+    r"""The CCD subset of ``tests/fixtures/ccd`` written as an artifact (ALA, GLY, SER, LYS, MSE, ACT, ZN, HOH, …)."""
+    path = tmp_path_factory.mktemp("ccd") / "subset.safetensors"
+    write_artifact([archive(component_id) for component_id in ccd], path, provenance("subset"))
+    return path
+
+
+@pytest.fixture(scope="session")
+def library(ccd_artifact) -> ComponentLibrary:
+    r"""The CCD subset artifact, loaded."""
+    return load_library(ccd_artifact)
+
+
+@pytest.fixture
+def linked_phosphate(archive):
+    r"""A DC–DA linkage with renamed phosphate oxygens and two models of the retained oxygen."""
+
+    def build(partner_alt="."):
+        da = archive("DA")
+        names = {"OP1": "O2P", "OP2": "O1P", "OP3": "O3P", "HOP2": "H1P", "HOP3": "H3P"}
+        atoms = [names.get(name, name) for name in da.atom_names]
+        text = f"""data_dna
+_entity.id 1
+_entity.type polymer
+_entity_poly.entity_id 1
+_entity_poly.type polydeoxyribonucleotide
+_struct_asym.id A
+_struct_asym.entity_id 1
+loop_
+_entity_poly_seq.entity_id _entity_poly_seq.num _entity_poly_seq.mon_id
+1 1 DC
+1 2 DA
+loop_
+_atom_site.id _atom_site.type_symbol _atom_site.label_asym_id _atom_site.label_seq_id _atom_site.label_entity_id
+_atom_site.label_comp_id _atom_site.label_atom_id _atom_site.Cartn_x _atom_site.Cartn_y
+_atom_site.Cartn_z _atom_site.occupancy _atom_site.pdbx_PDB_model_num
+1 O A 1 1 DC "O3'" -1.6 0 0 1 1
+2 P A 2 1 DA P      0   0 0 1 1
+3 O A 2 1 DA O1P    1.5 0 0 1 1
+4 O A 1 1 DC "O3'" -1.6 0 0 1 2
+5 P A 2 1 DA P      0   0 0 1 2
+6 O A 2 1 DA O1P    1.5 0 0 0 2
+loop_
+_struct_conn.id _struct_conn.conn_type_id
+_struct_conn.ptnr1_label_asym_id _struct_conn.ptnr1_label_seq_id
+_struct_conn.ptnr1_label_comp_id _struct_conn.ptnr1_label_atom_id
+_struct_conn.ptnr2_label_asym_id _struct_conn.ptnr2_label_seq_id
+_struct_conn.ptnr2_label_comp_id _struct_conn.ptnr2_label_atom_id
+_struct_conn.pdbx_ptnr1_label_alt_id _struct_conn.ptnr1_symmetry _struct_conn.ptnr2_symmetry
+link covale A 1 DC "O3'" A 2 DA P {partner_alt} 1_555 1_555
+loop_
+_chem_comp_atom.comp_id _chem_comp_atom.atom_id _chem_comp_atom.type_symbol
+"""
+        for name, z in zip(atoms, da.element):
+            text += f'DA "{name}" {ELEMENTS[z]}\n'
+        text += """loop_
+_chem_comp_bond.comp_id _chem_comp_bond.atom_id_1 _chem_comp_bond.atom_id_2 _chem_comp_bond.value_order
+"""
+        for (a, b), order in zip(da.bond_atoms, da.bond_order):
+            text += f'DA "{atoms[a]}" "{atoms[b]}" {("sing", "doub")[order - 1]}\n'
+        return parse_source(text, format="mmcif"), tuple(atoms)
+
+    return build
+
+
+@pytest.fixture
+def peptide(library) -> Callable[..., Structure]:
+    r"""``peptide("ALA", "MSE", ..., copies=1, ligands=("ACT",))``: chains ``A``, ``B``, … of those residues (``copies``
+    instances of entity ``P``) and one instance per ligand after them, every atom placed at its reference coordinates
+    shifted 4 Å per component, evidence OBSERVED."""
+
+    def build(*components: str, copies: int = 1, ligands: tuple[str, ...] = ()) -> Structure:
+        entities: dict = {"P": PolymerSequence("polypeptide(L)", components)}
+        instances = {chr(ord("A") + k): "P" for k in range(copies)}
+        for k, ligand in enumerate(ligands):
+            entities[f"L{k}"] = Molecule((ligand,))
+            instances[chr(ord("A") + copies + k)] = f"L{k}"
+        system, _, _ = build_system(Recipe(entities, instances), library)
+        reference, _ = system.reference_coordinates()
+        owner = np.repeat(np.arange(len(system.component_symbol)), np.diff(system.component_atom_ptr))
+        coordinates = reference + 4.0 * owner[:, None] * np.array([1.0, 0.0, 0.0])
+        every = np.ones(len(owner), dtype=bool)
+        structure, _ = replace_coordinates(
+            Structure.unobserved(system),
+            np.arange(len(owner)),
+            coordinates,
+            scope=every,
+            evidence=CoordinateEvidence.OBSERVED,
+        )
+        return structure
 
     return build
 

@@ -403,6 +403,8 @@ _TABLE = [
         INS,
         "an Unknown altloc at a position with lettered rows; the highest-occupancy rule meets an Unknown occupancy",
     ),
+    *_raise("altloc_no_coherent_state", INS, "no alternate assignment satisfies the available conformer constraints"),
+    *_raise("altloc_search_limit", RES, "a connected group of alternate conformers exhausts the search budget"),
     *_raise(
         "microheterogeneity_unobserved",
         INS,
@@ -420,6 +422,55 @@ _TABLE = [
         "its label on an occupancy tie",
         "bdbseq, 4jlj",
     ),
+    *_record(
+        "seqres_count_mismatch",
+        C,
+        "SEQRES count differs from the listed sequence",
+        payload={"seqres_count_mismatch": (("chain", TEXT), ("declared", INT), ("actual", INT))},
+    ),
+    *_record(
+        "undeclared_chain",
+        C,
+        "atom_site names a chain missing from struct_asym",
+        payload={"undeclared_chain": (("chain", TEXT), ("model", INT))},
+    ),
+    *_record(
+        "model_water_chain",
+        F,
+        "a later model introduces a water chain identified by its entity and component",
+        payload={"model_water_chain": (("chain", TEXT), ("model", INT))},
+    ),
+    *_record(
+        "atom_site_identity_recovered",
+        C,
+        "recovery groups atom rows using surviving chain or site identifiers",
+    ),
+    *_record("duplicate_atom_ignored", C, "recovery keeps the first compatible atom observation in source order"),
+    *_record("occupancy_discarded", C, "recovery discards an out-of-range occupancy and retains the coordinates"),
+    *_record("occupancy_uncertainty_discarded", C, "recovery discards an invalid or conflicting occupancy uncertainty"),
+    *_record(
+        "altloc_occupancy_recovered",
+        C,
+        "recovery ranks alternatives with missing occupancies by available values or source order",
+        payload={"altloc_occupancy_recovered": (("ranking", TEXT),)},
+    ),
+    *_record("altloc_selection_recovered", C, "recovery uses highest occupancy when no coherent assignment exists"),
+    *_record("connection_ignored", C, "recovery skips a connection with an unresolved or conflicting address"),
+    *_record("shared_site_atom", F, "one full-occupancy observation shared by alternate components at a site"),
+    *_record("model_local_identity", F, "the model's nonpolymer or solvent identity agrees with its entity definition"),
+    *_record("model_contact_rebound", F, "the model's author address uniquely supports the declared metal contact"),
+    *_record("model_contact_unresolved", R, "no unique pair of observed atoms supports this model's metal contact"),
+    *_record(
+        "coordinate_only_read",
+        C,
+        "the full structure read failed and only recoverable coordinates were retained",
+        payload={"coordinate_only_read": (("error", TEXT),)},
+    ),
+    *_record("junction_inferred_from_coordinates", F, "a PDB polymer junction inferred from the two observed ports"),
+    *_record("pdb_junction_assumed", F, "a polymer junction accepted from geometry despite a PDB numbering gap"),
+    *_record("standard_junction_assumed", F, "a standard polymer junction assumed for unstated nstd_linkage"),
+    *_record("link_coordination_assumed", F, "a metal LINK assumed to be coordination"),
+    *_record("covalent_order_assumed", F, "a covalent connection of unstated order assumed to be single"),
     *_record("instance_unobserved", R, "declared asym with no observed atom"),
     *_record("conn_type_enumeration", C, "_struct_conn.conn_type_id enumeration; the row yields no declaration"),
     # Endpoints
@@ -618,7 +669,7 @@ _TABLE = [
         "definition_conflict element_differs_from_reference",
         C,
         "statements of one definition that cannot form one (an unkeyed atom, a bond naming an absent atom or itself, "
-        "duplicate rows that disagree) or two same-scope definitions that differ: withheld; observed vs definition "
+        "duplicate rows that disagree), incompatible graphs or same-scope conflicts: withheld; observed vs definition "
         "element (the dependent endpoint Unknowns are accounted under this "
         "conflict, never twice)",
         payload={"definition_conflict": (("id", TEXT),)},
@@ -686,10 +737,17 @@ _TABLE = [
     # Attachments — Unknown reasons (never raised by a read)
     *_record(
         "order_unknown symmetry_unknown kind_unknown junction_unresolved_nstd_linkage_unstated "
-        "junction_unresolved_nstd_linkage_yes junction_unresolved_no_family junction_unresolved_no_port",
+        "junction_unresolved_nstd_linkage_yes junction_unresolved_no_family junction_unresolved_no_port "
+        "junction_unresolved_missing_seqres junction_unresolved_terminus",
         U,
         "insufficient source information",
         "1abz SIN 1 C4 – ASP 2 N, 5dgf",
+        cause=INSUFFICIENT,
+    ),
+    *_record(
+        "pdb_nonsequential_polymer_gap",
+        U,
+        "adjacent observed PDB ports have compatible geometry but nonconsecutive author numbering without SEQRES",
         cause=INSUFFICIENT,
     ),
     *_record(
@@ -812,14 +870,14 @@ _TABLE = [
     *_raise(
         "read_conflicts",
         CON,
-        'on_conflict="raise" and ≥ 1 kind-C record; payload = every Conflict record + the report '
+        'errors="raise" and ≥ 1 kind-C record; payload = every Conflict record + the report '
         "(build_system: the Conflict records of its definitions)",
         "~252 modelled-HG files",
     ),
     *_raise(
         "read_ambiguous_connections",
         INS,
-        'on_conflict="raise" and ≥ 1 ambiguous_connection record whose rows can be covalent (its readings '
+        'errors="raise" and ≥ 1 ambiguous_connection record whose rows can be covalent (its readings '
         "can differ in the covalent graph or a budget); refs = the atoms and source rows, candidates = the "
         "interpretations, payload = every ambiguous_connection record + the report",
     ),
@@ -844,6 +902,11 @@ _TABLE = [
         "a known identifier or number the format's columns cannot hold (a PDB chain, residue name, number or "
         "insertion code, atom name, altloc, serial, model serial, coordinate, charge): never cut; "
         "payload = the item, its value, the limit, the records",
+    ),
+    *_raise(
+        "write_definition_missing",
+        UNS,
+        "a required component definition is absent from both the output and the reference library",
     ),
     # records of WriteReport
     *_record(

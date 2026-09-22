@@ -28,12 +28,14 @@ from dataclasses import replace
 import numpy as np
 import pytest
 
+from ofoldx.chemistry.construction import PolymerSequence, Recipe, RecipeBond, build_system
 from ofoldx.data.assembly import batch
 from ofoldx.data.molecular import (
     ELEMENTS,
     GROUP_BY_ATOMIC_NUMBER,
     PERIOD_BY_ATOMIC_NUMBER,
     AtomSite,
+    BondKind,
     ComponentRef,
     MolecularSystem,
     ReferenceSource,
@@ -43,18 +45,33 @@ from ofoldx.data.projection import project_atoms
 from ofoldx.provenance import Resolution
 
 
-def test_build_roundtrips(system):
-    rebuilt = MolecularSystem.from_arrays(system.build())
-    assert rebuilt.symbols() == system.symbols()
-    assert all(np.array_equal(rebuilt.arrays()[k], v) for k, v in system.arrays().items())
+class TestMolecularSystem:
+    def test_build_roundtrips(self, system):
+        rebuilt = MolecularSystem.from_arrays(system.build())
+        assert rebuilt.symbols() == system.symbols()
+        assert all(np.array_equal(rebuilt.arrays()[k], v) for k, v in system.arrays().items())
 
+    def test_field_replacement_is_rejected(self, system):
+        with pytest.raises(TypeError):
+            replace(system, atomic_number=system.atomic_number + 1)
 
-def test_field_replacement_is_rejected(system):
-    with pytest.raises(TypeError):
-        replace(system, atomic_number=system.atomic_number + 1)
+    def test_reference_coordinates_gather_pool(self, system):
+        coordinates, source = system.reference_coordinates()
+        assert np.allclose(coordinates[:17], system.reference_pool_coordinates)
+        assert (coordinates[17] == 0).all() and source[17] == ReferenceSource.NONE
+        assert source[0] == ReferenceSource.IDEAL and source[11] == ReferenceSource.MODEL
 
 
 class TestLookups:
+    def test_instance_topology(self, library):
+        sequence = PolymerSequence("polypeptide(L)", ("ALA", "GLY", "ALA"))
+        closure = RecipeBond(AtomSite("C", 0, "N"), AtomSite("C", 2, "C"), 1, BondKind.COVALENT)
+        recipe = Recipe({"P": sequence, "Q": sequence}, {"A": "P", "B": "Q", "C": "P"}, (closure,))
+        system, _, _ = build_system(recipe, library)
+
+        assert system.instance_entity_ordinal.tolist() == [0, 0, 1]
+        assert system.instance_cyclic_period.tolist() == [0, 0, 3]
+
     def test_component_refs_invert_index(self, system):
         components = np.arange(len(system.component_symbol))
         refs = system.component_refs(components)
@@ -98,21 +115,14 @@ class TestLookups:
         invalid(getattr(system, method), *args)
 
 
-def test_reference_coordinates_gather_pool(system):
-    coordinates, source = system.reference_coordinates()
-    assert np.allclose(coordinates[:17], system.reference_pool_coordinates)
-    assert (coordinates[17] == 0).all() and source[17] == ReferenceSource.NONE
-    assert source[0] == ReferenceSource.IDEAL and source[11] == ReferenceSource.MODEL
+class TestEndpointResolution:
+    def test_endpoint_resolution(self):
+        expected = [Resolution.INAPPLICABLE, *[Resolution.KNOWN] * 3, Resolution.INAPPLICABLE]
+        expected += [Resolution.UNKNOWN, Resolution.CONFLICT]
+        assert endpoint_resolution(np.arange(7, dtype=np.uint8)).tolist() == expected
 
-
-def test_endpoint_resolution():
-    expected = [Resolution.INAPPLICABLE, *[Resolution.KNOWN] * 3, Resolution.INAPPLICABLE]
-    expected += [Resolution.UNKNOWN, Resolution.CONFLICT]
-    assert endpoint_resolution(np.arange(7, dtype=np.uint8)).tolist() == expected
-
-
-def test_endpoint_state_outside_range(invalid):
-    invalid(endpoint_resolution, np.array([-1]))
+    def test_endpoint_state_outside_range(self, invalid):
+        invalid(endpoint_resolution, np.array([-1]))
 
 
 class TestElements:
