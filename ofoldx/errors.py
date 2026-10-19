@@ -763,6 +763,12 @@ _TABLE = [
         lists={"charge_localization_ambiguous": ("atoms", ATOM)},
     ),
     *_record(
+        "local_formal_charge",
+        F,
+        "the observed neighbours and reference bond orders determine a different formal charge",
+        payload={"local_formal_charge": (("stated", INT), ("charge", INT))},
+    ),
+    *_record(
         "local_bond_order",
         F,
         "the instance valence constraints change a reference bond order",
