@@ -25,6 +25,8 @@ from collections.abc import Callable
 
 import numpy as np
 import pytest
+from safetensors import safe_open
+from safetensors.numpy import save_file
 
 from ofoldx.errors import InvalidRequestError
 
@@ -162,3 +164,20 @@ def polymers():
         return MolecularSystem.from_arrays(SystemArrays(symbols | {"atom": ("CA", "CB")}, columns))
 
     return build
+
+
+@pytest.fixture
+def edit_artifact():
+    r"""Damage one field of a saved artifact or truncate its container."""
+
+    def apply(path, edit):
+        if edit is None:
+            path.write_bytes(path.read_bytes()[:-1])
+            return
+        with safe_open(str(path), framework="np") as artifact:
+            metadata = artifact.metadata()
+            arrays = {key: artifact.get_tensor(key) for key in artifact.keys()}
+        edit(metadata, arrays)
+        save_file(arrays, path, metadata=metadata)
+
+    return apply
