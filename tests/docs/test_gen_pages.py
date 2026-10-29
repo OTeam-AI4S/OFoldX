@@ -60,6 +60,7 @@ class TestReadmeLinks:
             ("ofoldx/msa", "../msa/index.md"),
             ("ofoldx/templates", "../templates/index.md"),
             ("ofoldx/reference", "../reference-data/index.md"),
+            ("ofoldx/reference/ccd", "../reference-data/ccd/index.md"),
             ("docs", "https://github.com/OTeam-AI4S/OFoldX/tree/main/docs"),
             ("pyproject.toml", "https://github.com/OTeam-AI4S/OFoldX/blob/main/pyproject.toml"),
             ("https://example.org/guide", "https://example.org/guide"),
@@ -96,7 +97,7 @@ class TestModelDocumentation:
         }
         assert shared | {"https://github.com/OTeam-AI4S/OFoldX/blob/main/license.md"} <= _links(source)
 
-    def test_readme_api_references_render_as_links(self):
+    def test_readme_api_links(self):
         for readme in (ROOT / "ofoldx").glob("**/README.md"):
             text = readme.read_text()
             references = set(re.findall(r"\]\[(ofoldx\.[^\]]+)\]", text))
@@ -105,7 +106,7 @@ class TestModelDocumentation:
             anchors = {link.partition("#")[2] for link in _links(text)}
             assert references <= anchors, readme
 
-    def test_generated_page_resolves_api_references_with_mkdocs(self):
+    def test_mkdocs_api_references(self):
         readme = ROOT / "ofoldx" / "models" / "proteinmpnn" / "README.md"
         reference = "ofoldx.models.proteinmpnn.ProteinMpnnDesignAndPackPipeline"
         page = rewrite_readme_links(readme.read_text(), readme=readme, page="models/proteinmpnn.md")
@@ -119,10 +120,20 @@ class TestModelDocumentation:
                 "proteinmpnn",
                 {"ProteinMpnnModel", "ProteinMpnnProcessor", "ProteinMpnnPipeline", "ProteinMpnnDesignAndPackPipeline"},
             ),
+            ("alphafold3", {"AlphaFold3Input", "AlphaFold3TemplateFeatures"}),
             ("boltzgen", {"BoltzGenPipeline", "diffusion_loss"}),
-            ("membranempnn", {"MembraneMpnnPipeline", "ProteinMpnnInput", "ProteinMpnnOutput"}),
+            (
+                "membranempnn",
+                {
+                    "MembraneMpnnPipeline",
+                    "MembraneMpnnDesignAndPackPipelineInput",
+                    "MembraneMpnnInput",
+                    "MembraneMpnnOutput",
+                    "MembraneMpnnSamplingOutput",
+                },
+            ),
             ("oinvfold", {"OInvFoldPolymerPipeline", "OInvFoldLigandPipeline", "OInvFoldLoss"}),
-            ("protenix", {"ProtenixPipeline", "ProtenixTfgGuidance"}),
+            ("protenix", {"ProtenixPipeline", "ProtenixTemplateFeatures", "ProtenixTfgGuidance"}),
         ],
     )
     def test_model_page_documents_user_interfaces(self, family, public_members):
