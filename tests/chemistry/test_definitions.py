@@ -21,23 +21,29 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
+import os
 import pickle
+import subprocess
+import sys
 import tomllib
 from dataclasses import fields, replace
 from types import MappingProxyType
 
 import numpy as np
 import pytest
+from safetensors import safe_open
+from safetensors.numpy import load_file, save_file
 
 from ofoldx.chemistry.definitions import (
     ComponentItems,
     DefinitionRows,
     StereoBasis,
-    configured_library,
     get_component,
     load_library,
     resolve_definitions,
+    validate_library,
     write_artifact,
 )
 from ofoldx.chemistry.fragments import PortCondition, PortStatus, ports
@@ -46,6 +52,7 @@ from ofoldx.chemistry.smiles import read_smiles
 from ofoldx.data.molecular import DefinitionScope, ReferenceSource
 from ofoldx.errors import ContradictionError, InsufficientInformationError, InvalidRequestError
 from ofoldx.provenance import Basis, Resolution, state
+from ofoldx.reference.ccd import build_artifact
 
 from .builders import SUBSET, edit_atom, provenance
 
@@ -588,6 +595,41 @@ class TestLibrary:
         write_artifact([archive(x) for x in reversed(SUBSET_IDS)], again, provenance())
         assert again.read_bytes() == subset.read_bytes()
 
+    def test_preserves_neighbor(self, archive, tmp_path):
+        path = tmp_path / "components.safetensors"
+        neighbor = tmp_path / "components.safetensors.tmp"
+        neighbor.write_bytes(b"existing work")
+        write_artifact([archive("ALA")], path, provenance())
+        assert neighbor.read_bytes() == b"existing work"
+        assert "ALA" in load_library(path)
+
+    def test_artifact_digest(self, subset, tmp_path):
+        path = tmp_path / "repacked.safetensors"
+        old = hashlib.sha256(subset.read_bytes()).hexdigest()
+        save_file(load_file(subset), path, metadata={"content_version": "repacked", "sha256": old})
+        loaded = load_library(path)
+        assert loaded.provenance.sha256 == hashlib.sha256(path.read_bytes()).hexdigest()
+
+    @pytest.mark.skipif(os.name == "nt", reason="requires replacing an open file")
+    def test_replaced_snapshot(self, archive, tmp_path, monkeypatch):
+        path, replacement = tmp_path / "active.safetensors", tmp_path / "next.safetensors"
+        write_artifact([archive("ALA")], path, provenance("first"))
+        write_artifact([archive("GLY")], replacement, provenance("second"))
+        snapshots = {
+            ("first", True, False, hashlib.sha256(path.read_bytes()).hexdigest()),
+            ("second", False, True, hashlib.sha256(replacement.read_bytes()).hexdigest()),
+        }
+
+        def open_during_publication(filename, **kwargs):
+            if replacement.exists():
+                replacement.replace(path)
+            return safe_open(filename, **kwargs)
+
+        monkeypatch.setattr("ofoldx.chemistry.definitions.safe_open", open_during_publication)
+        loaded = load_library(path)
+        snapshot = loaded.provenance
+        assert (snapshot.content_version, "ALA" in loaded, "GLY" in loaded, snapshot.sha256) in snapshots
+
     def test_lookup(self, subset):
         loaded = load_library(subset)
         assert (loaded.definition("QQQ"), "QQQ" in loaded, "ALA" in loaded) == (None, False, True)
@@ -618,6 +660,33 @@ class TestLibrary:
         assert raised.value.code == "native_corrupt"
 
 
+@pytest.fixture
+def cached_ccd(tmp_path):
+    cache = tmp_path / "hub"
+    repo = cache / "datasets--oteam--ccd"
+    commit = "0123456789abcdef0123456789abcdef01234567"
+    artifact = build_artifact(SUBSET, repo / "snapshots" / commit, content_version="subset")
+    refs = repo / "refs"
+    refs.mkdir()
+    (refs / "main").write_text(commit, encoding="utf-8")
+    env = {**os.environ, "HF_HUB_CACHE": str(cache), "HF_HUB_OFFLINE": "1"}
+    env.pop("OFOLDX_CCD_ARTIFACT", None)
+    return artifact, env
+
+
+class TestValidateLibrary:
+    @pytest.mark.parametrize("field", ["sha256", "content_version"])
+    def test_invalid_provenance(self, cached_ccd, field):
+        artifact, _ = cached_ccd
+        sidecar = artifact.with_suffix(".safetensors.provenance.json")
+        record = json.loads(sidecar.read_text())
+        record[field] = "wrong"
+        sidecar.write_text(json.dumps(record))
+
+        with pytest.raises(ContradictionError, match=field):
+            validate_library(artifact.parent)
+
+
 class TestGetComponent:
     def test_hit(self, archive, library):
         loaded = library([archive("ALA")])
@@ -633,14 +702,69 @@ class TestGetComponent:
             "v1",
         )
 
-    def test_configured_library(self, monkeypatch, archive, tmp_path):
+    def test_configured_library(self, archive, tmp_path):
         path = tmp_path / "configured.safetensors"
-        write_artifact([archive("ALA")], path, provenance())
-        monkeypatch.setenv("OFOLDX_CCD_ARTIFACT", str(path))
-        assert get_component("ALA").digest == archive("ALA").digest
+        component = archive("ALA")
+        write_artifact([component], path, provenance())
+        env = {
+            **os.environ,
+            "OFOLDX_CCD_ARTIFACT": str(path),
+            "HF_HUB_CACHE": str(tmp_path / "hub"),
+            "HF_HUB_OFFLINE": "1",
+        }
+        script = """
+from sys import argv
 
-    def test_unconfigured_refused(self, monkeypatch):
-        monkeypatch.delenv("OFOLDX_CCD_ARTIFACT", raising=False)
-        with pytest.raises(InvalidRequestError) as raised:
-            configured_library()
-        assert raised.value.code == "ccd_artifact_unconfigured"
+from ofoldx.chemistry.definitions import get_component
+
+assert get_component("ALA").digest == int(argv[1])
+"""
+        subprocess.run([sys.executable, "-c", script, str(component.digest)], env=env, check=True)
+
+    @pytest.mark.parametrize("override", [None, ""], ids=["unset", "empty"])
+    def test_cached_default(self, cached_ccd, override, archive):
+        artifact, env = cached_ccd
+        replacement = artifact.with_suffix(".new")
+        write_artifact([archive("ALA")], replacement, provenance("next"))
+        if override is not None:
+            env["OFOLDX_CCD_ARTIFACT"] = override
+        script = """
+from pathlib import Path
+from sys import argv
+
+from ofoldx.chemistry import definitions
+
+artifact, replacement = map(Path, argv[1:])
+load = definitions.load_library
+
+def publish_during_load(path):
+    library = load(path)
+    if replacement.exists():
+        replacement.replace(artifact)
+    return library
+
+definitions.load_library = publish_during_load
+assert definitions.configured_library().provenance.content_version == "subset"
+assert definitions.get_component("ALA").component_id == "ALA"
+artifact.unlink()
+assert definitions.get_component("GLY").component_id == "GLY"
+"""
+        subprocess.run([sys.executable, "-c", script, str(artifact), str(replacement)], env=env, check=True)
+
+    def test_missing_override(self, cached_ccd, tmp_path):
+        _, env = cached_ccd
+        missing = tmp_path / "missing.safetensors"
+        env["OFOLDX_CCD_ARTIFACT"] = str(missing)
+        script = """
+from os import environ
+
+from ofoldx.chemistry.definitions import get_component
+
+try:
+    get_component("ALA")
+except FileNotFoundError as error:
+    assert error.filename == environ["OFOLDX_CCD_ARTIFACT"]
+else:
+    raise AssertionError("The configured local artifact did not raise FileNotFoundError")
+"""
+        subprocess.run([sys.executable, "-c", script], env=env, check=True)
