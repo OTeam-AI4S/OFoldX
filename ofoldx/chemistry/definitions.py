@@ -57,6 +57,7 @@ from ..data.molecular import DefinitionScope, ReferenceSource
 from ..data.stereo import bond_configuration, parity_from_coordinates, permutation_parity
 from ..errors import CODE_NAMES, CODES, PayloadKind, RequestRef, SourceRef, fail
 from ..provenance import Basis, Records, Resolution, SourceRefs, basis, known, resolution, state
+from ..reference.ccd.source import ARTIFACT_FILENAME, PROVENANCE_FILENAME, resolve_snapshot
 from .fragments import findings, ports
 
 if TYPE_CHECKING:
@@ -631,18 +632,29 @@ def load_library(path: str | PathLike) -> ComponentLibrary:
     return ComponentLibrary(columns, provenance)
 
 
-def configured_library() -> ComponentLibrary:
+def validate_library(directory: Path) -> Path:
+    r"""Check a CCD dataset's schema, payload, sidecar digest and content version."""
+    _load_verified_library(directory)
+    return directory / ARTIFACT_FILENAME
+
+
+def configured_library(*, local_files_only: bool = False) -> ComponentLibrary:
     r"""
-    The artifact named by ``OFOLDX_CCD_ARTIFACT``, loaded once per process; unset or empty →
-    ``InvalidRequestError(ccd_artifact_unconfigured)``.
+    Return the default CCD library, loaded once per process.
+
+    ``OFOLDX_CCD_ARTIFACT`` overrides the artifact with a local path. Otherwise,
+    use the official ``oteam/ccd`` dataset from the Hugging Face cache, allowing
+    downloads unless ``local_files_only`` is set.
+    An explicit local path is never replaced by a download if loading fails.
     """
     path = os.environ.get("OFOLDX_CCD_ARTIFACT", "")
-    if not path:
-        fail("ccd_artifact_unconfigured", RequestRef("OFOLDX_CCD_ARTIFACT", ""))
-    key = str(Path(path).resolve())
+    key = str(Path(path).resolve()) if path else ""
     if key not in _CONFIGURED:
-        _CONFIGURED[key] = load_library(key)
+        _CONFIGURED[key] = (
+            load_library(path) if path else _load_verified_library(resolve_snapshot(local_files_only=local_files_only))
+        )
     return _CONFIGURED[key]
+
 
 def get_component(component_id: str, *, library: ComponentLibrary | None = None) -> ChemicalComponent:
     r"""
@@ -657,6 +669,20 @@ def get_component(component_id: str, *, library: ComponentLibrary | None = None)
         ref = RequestRef("component_id", component_id)
         fail("component_not_in_library", ref, id=component_id, content_version=version)
     return definition
+
+
+def _load_verified_library(directory: Path) -> ComponentLibrary:
+    artifact = directory / ARTIFACT_FILENAME
+    sidecar = directory / PROVENANCE_FILENAME
+    library = load_library(artifact)
+    record = _json(sidecar.read_bytes(), "provenance")
+    if not isinstance(record, dict):
+        _corrupt("provenance")
+    if library.provenance is None or record.get("sha256") != library.provenance.sha256:
+        _corrupt("provenance.sha256")
+    if record.get("content_version") != library.provenance.content_version:
+        _corrupt("provenance.content_version")
+    return library
 
 
 def _invalid(where: str, found: str) -> NoReturn:

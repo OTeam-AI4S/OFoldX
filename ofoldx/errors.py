@@ -204,7 +204,6 @@ class _RecordPayload(Protocol):
 def _text(value: object) -> str:
     r"""A short rendering: references name only their stated fields, a record its code, subject, payload and sources,
     and tables or reports only their type."""
-
     if isinstance(value, (SourceRef, StructureRef, RequestRef)):
         stated = (f"{f.name}={getattr(value, f.name)!r}" for f in fields(value) if getattr(value, f.name) is not None)
         return f"{type(value).__name__}({', '.join(stated)})"
@@ -665,7 +664,7 @@ _TABLE = [
             "chem_comp_type_unlisted": (("id", TEXT), ("type", TEXT)),
         },
     ),
-    *_raise("ccd_artifact_unconfigured", REQ, "no CCD artifact configured (no silent fallback)"),
+    *_raise("ccd_revision_invalid", REQ, "a CCD dataset revision must be nonempty"),
     *_raise("component_not_in_library", INS, "get_component miss"),
     # Attachments — Conflict reasons
     *_record(
@@ -1073,7 +1072,6 @@ def fail(code: str, *refs: _Ref, **detail: object) -> NoReturn:
     Raises:
         OFoldXError: The code's class, carrying ``code``, ``refs`` and ``detail``.
     """
-
     row = CODES[code]
     assert row.disposition is Disposition.RAISE, f"{code} is recorded, never raised"
     raise row.error(code, refs, **detail)  # type: ignore[misc]
