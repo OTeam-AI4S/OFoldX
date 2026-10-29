@@ -60,6 +60,7 @@ class TestReadmeLinks:
             ("ofoldx/msa", "../msa/index.md"),
             ("ofoldx/templates", "../templates/index.md"),
             ("ofoldx/reference", "../reference-data/index.md"),
+            ("ofoldx/reference/ccd", "../reference-data/ccd/index.md"),
             ("docs", "https://github.com/OTeam-AI4S/OFoldX/tree/main/docs"),
             ("pyproject.toml", "https://github.com/OTeam-AI4S/OFoldX/blob/main/pyproject.toml"),
             ("https://example.org/guide", "https://example.org/guide"),
@@ -119,10 +120,20 @@ class TestModelDocumentation:
                 "proteinmpnn",
                 {"ProteinMpnnModel", "ProteinMpnnProcessor", "ProteinMpnnPipeline", "ProteinMpnnDesignAndPackPipeline"},
             ),
+            ("alphafold3", {"AlphaFold3Input", "AlphaFold3TemplateFeatures"}),
             ("boltzgen", {"BoltzGenPipeline", "diffusion_loss"}),
-            ("membranempnn", {"MembraneMpnnPipeline", "ProteinMpnnInput", "ProteinMpnnOutput"}),
+            (
+                "membranempnn",
+                {
+                    "MembraneMpnnPipeline",
+                    "MembraneMpnnDesignAndPackPipelineInput",
+                    "MembraneMpnnInput",
+                    "MembraneMpnnOutput",
+                    "MembraneMpnnSamplingOutput",
+                },
+            ),
             ("oinvfold", {"OInvFoldPolymerPipeline", "OInvFoldLigandPipeline", "OInvFoldLoss"}),
-            ("protenix", {"ProtenixPipeline", "ProtenixTfgGuidance"}),
+            ("protenix", {"ProtenixPipeline", "ProtenixTemplateFeatures", "ProtenixTfgGuidance"}),
         ],
     )
     def test_model_page_documents_user_interfaces(self, family, public_members):

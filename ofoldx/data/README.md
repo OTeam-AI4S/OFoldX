@@ -5,8 +5,6 @@ Use these values to select chains, combine molecular systems, and pass structure
 
 ## Usage
 
-Set `OFOLDX_CCD_ARTIFACT` to an existing CCD artifact before reading a structure.
-
 Read a structure and select author chain `A`, omitting water and folding explicit hydrogens into hydrogen counts:
 
 ```python
@@ -18,7 +16,9 @@ print(protein.coordinates.shape)
 print(protein.coordinate_mask.sum())
 ```
 
-Supply a structure containing author chain `A`. Selection returns the selected `Structure` and leaves the source unchanged. Use `namespace="label"` when selecting label asym IDs instead of author chain names.
+Supply a structure containing author chain `A`.
+Selection returns the selected `Structure` and leaves the source unchanged.
+Use `namespace="label"` when selecting label asym IDs instead of author chain names.
 
 ## Molecular Values
 
@@ -28,12 +28,14 @@ Supply a structure containing author chain `A`. Selection returns the selected `
 | [`Structure`][ofoldx.data.structure.Structure]             | A molecular system with coordinates, observations, source identity, and an experimental frame |
 | [`TokenLayout`][ofoldx.data.tokenization.TokenLayout]      | Correspondence between canonical components and the tokens consumed by a model                |
 
-The molecular hierarchy is system → entity → instance → component → atom. An entity describes a molecule;
-instances describe its physical copies. Bonds, external connections, stereochemistry, and reference conformers
-retain their relationship to that hierarchy.
+The molecular hierarchy is system → entity → instance → component → atom.
+An entity describes a molecule; instances describe its physical copies.
+Bonds, external connections, stereochemistry, and reference conformers retain their relationship to that hierarchy.
 
-Values use immutable NumPy columns. [`ArrayRecord`][ofoldx.data.schema.ArrayRecord] validates published copies;
-build buffers provide writable arrays for constructing a new value. Symbol codes refer to per-family vocabularies; operations preserve their meaning when remapping or merging tables. See the [schema reference][ofoldx.data.schema] for column declarations and validation.
+Values use immutable NumPy columns.
+[`ArrayRecord`][ofoldx.data.schema.ArrayRecord] validates published copies; build buffers provide writable arrays for constructing a new value.
+Symbol codes refer to per-family vocabularies; operations preserve their meaning when remapping or merging tables.
+See the [schema reference][ofoldx.data.schema] for column declarations and validation.
 
 ## Evidence and Missing Information
 
@@ -41,9 +43,10 @@ A fact's state distinguishes known, unknown, inapplicable, and conflicting infor
 Unavailable values use canonical fill values; inspect the state before treating a payload as a measurement.
 Coordinate evidence separately identifies observed, predicted, generated, reference, and unavailable positions.
 
-Operations preserve known facts where applicable and report facts invalidated by a change. Selecting atoms can
-narrow component completeness. A bond cut between components becomes an external connection; removing a hydrogen
-folds it into the retained atom's count. Selecting atom-level fragments does not reassemble a complete component.
+Operations preserve known facts where applicable and report facts invalidated by a change.
+Selecting atoms can narrow component completeness.
+A bond cut between components becomes an external connection; removing a hydrogen folds it into the retained atom's count.
+Selecting atom-level fragments does not reassemble a complete component.
 The [projection reference][ofoldx.data.projection] describes these cases and their returned index maps.
 
 ## Working with Values
@@ -60,11 +63,11 @@ Canonical token axes use the class order in [`ofoldx.data.TOKENS`][ofoldx.data.t
 Outputs that expose a model-specific subset follow the class order defined by that model.
 
 [Assembly][ofoldx.data.assembly] reconnects matching external identities only at the stated placement.
-[Editing][ofoldx.data.editing] applies the supplied chemical declarations. [Stereochemistry][ofoldx.data.stereo]
-documents ordered neighbor slots, parity transport, and reasons a stereocenter may become undetermined.
+[Editing][ofoldx.data.editing] applies the supplied chemical declarations.
+[Stereochemistry][ofoldx.data.stereo] documents ordered neighbor slots, parity transport, and reasons a stereocenter may become undetermined.
 
-Invalid requests, unsupported representations, and insufficient placement information use the named errors in
-[`ofoldx.errors`][ofoldx.errors]. Each operation documents its failure conditions.
+Invalid requests, unsupported representations, and insufficient placement information use the named errors in [`ofoldx.errors`][ofoldx.errors].
+Each operation documents its failure conditions.
 
 ## Related Modules
 
@@ -80,5 +83,6 @@ Invalid requests, unsupported representations, and insufficient placement inform
 [ofoldx.data.schema.ArrayRecord]: https://ofoldx.valtech.ai/data/schema/#ofoldx.data.schema.ArrayRecord
 [ofoldx.data.stereo]: https://ofoldx.valtech.ai/data/stereo/#ofoldx.data.stereo
 [ofoldx.data.structure.Structure]: https://ofoldx.valtech.ai/data/structure/#ofoldx.data.structure.Structure
+[ofoldx.data.tokenization.TOKENS]: https://ofoldx.valtech.ai/data/tokenization/#ofoldx.data.tokenization.TOKENS
 [ofoldx.data.tokenization.TokenLayout]: https://ofoldx.valtech.ai/data/tokenization/#ofoldx.data.tokenization.TokenLayout
 [ofoldx.errors]: https://ofoldx.valtech.ai/reference/errors/#ofoldx.errors
