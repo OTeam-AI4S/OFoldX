@@ -23,7 +23,10 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 import pickle
+import subprocess
+import sys
 import tomllib
 from dataclasses import fields, replace
 from types import MappingProxyType
@@ -35,7 +38,6 @@ from ofoldx.chemistry.definitions import (
     ComponentItems,
     DefinitionRows,
     StereoBasis,
-    configured_library,
     get_component,
     load_library,
     resolve_definitions,
@@ -47,6 +49,7 @@ from ofoldx.chemistry.smiles import read_smiles
 from ofoldx.data.molecular import DefinitionScope, ReferenceSource
 from ofoldx.errors import ContradictionError, InsufficientInformationError, InvalidRequestError, UnsupportedError
 from ofoldx.provenance import Basis, Resolution, state
+from ofoldx.reference.ccd import build_artifact
 
 from .builders import SUBSET, edit_atom, provenance
 
@@ -499,6 +502,20 @@ class TestLibrary:
         assert raised.value.code == "native_corrupt"
 
 
+@pytest.fixture
+def cached_ccd(tmp_path):
+    cache = tmp_path / "hub"
+    repo = cache / "datasets--oteam--ccd"
+    commit = "0123456789abcdef0123456789abcdef01234567"
+    artifact = build_artifact(SUBSET, repo / "snapshots" / commit, content_version="subset")
+    refs = repo / "refs"
+    refs.mkdir()
+    (refs / "main").write_text(commit, encoding="utf-8")
+    env = {**os.environ, "HF_HUB_CACHE": str(cache), "HF_HUB_OFFLINE": "1"}
+    env.pop("OFOLDX_CCD_ARTIFACT", None)
+    return artifact, env
+
+
 class TestGetComponent:
     def test_hit(self, archive, library):
         loaded = library([archive("ALA")])
@@ -514,14 +531,56 @@ class TestGetComponent:
             "v1",
         )
 
-    def test_configured_library(self, monkeypatch, archive, tmp_path):
+    def test_configured_library(self, archive, tmp_path):
         path = tmp_path / "configured.safetensors"
-        write_artifact([archive("ALA")], path, provenance())
-        monkeypatch.setenv("OFOLDX_CCD_ARTIFACT", str(path))  # the environment variable is the interface
-        assert get_component("ALA").digest == archive("ALA").digest
+        component = archive("ALA")
+        write_artifact([component], path, provenance())
+        env = {
+            **os.environ,
+            "OFOLDX_CCD_ARTIFACT": str(path),
+            "HF_HUB_CACHE": str(tmp_path / "hub"),
+            "HF_HUB_OFFLINE": "1",
+        }
+        script = """
+from sys import argv
 
-    def test_unconfigured_refused(self, monkeypatch):
-        monkeypatch.delenv("OFOLDX_CCD_ARTIFACT", raising=False)
-        with pytest.raises(InvalidRequestError) as raised:
-            configured_library()
-        assert raised.value.code == "ccd_artifact_unconfigured"
+from ofoldx.chemistry.definitions import get_component
+
+assert get_component("ALA").digest == int(argv[1])
+"""
+        subprocess.run([sys.executable, "-c", script, str(component.digest)], env=env, check=True)
+
+    @pytest.mark.parametrize("override", [None, ""], ids=["unset", "empty"])
+    def test_cached_default(self, cached_ccd, override):
+        artifact, env = cached_ccd
+        if override is not None:
+            env["OFOLDX_CCD_ARTIFACT"] = override
+        script = """
+from pathlib import Path
+from sys import argv
+
+from ofoldx.chemistry.definitions import get_component
+
+assert get_component("ALA").component_id == "ALA"
+Path(argv[1]).unlink()
+assert get_component("GLY").component_id == "GLY"
+"""
+        subprocess.run([sys.executable, "-c", script, str(artifact)], env=env, check=True)
+
+    def test_missing_override(self, cached_ccd, tmp_path):
+        _, env = cached_ccd
+        missing = tmp_path / "missing.safetensors"
+        env["OFOLDX_CCD_ARTIFACT"] = str(missing)
+        script = """
+from os import environ
+
+from ofoldx.chemistry.definitions import get_component
+
+try:
+    get_component("ALA")
+except FileNotFoundError as error:
+    assert error.filename == environ["OFOLDX_CCD_ARTIFACT"]
+else:
+    raise AssertionError("The configured local artifact did not raise FileNotFoundError")
+"""
+        subprocess.run([sys.executable, "-c", script], env=env, check=True)
