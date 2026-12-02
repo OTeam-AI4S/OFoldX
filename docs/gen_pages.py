@@ -60,6 +60,7 @@ ACRONYMS = {
 SECTION_PACKAGES = {
     "Analysis": ("analysis", PACKAGE_ROOT / "analysis", "ofoldx.analysis"),
     "API Reference": ("reference", PACKAGE_ROOT, "ofoldx"),
+    "Benchmarks": ("benchmarks", PACKAGE_ROOT / "bench", "ofoldx.bench"),
     "Reference Data": ("reference-data", PACKAGE_ROOT / "reference", "ofoldx.reference"),
     "Chemistry": ("chemistry", PACKAGE_ROOT / "chemistry", "ofoldx.chemistry"),
     "Data": ("data", PACKAGE_ROOT / "data", "ofoldx.data"),
@@ -82,6 +83,7 @@ PACKAGE_DOC_TARGETS = {
     ROOT / "privacy.md": "about/privacy.md",
     ROOT / "privacy.zh.md": "about/privacy.md",
     PACKAGE_ROOT / "analysis": "analysis/index.md",
+    PACKAGE_ROOT / "bench": "benchmarks/index.md",
     PACKAGE_ROOT / "reference": "reference-data/index.md",
     PACKAGE_ROOT / "reference" / "ccd": "reference-data/ccd/index.md",
     PACKAGE_ROOT / "reference" / "space_groups": "reference-data/space_groups/index.md",

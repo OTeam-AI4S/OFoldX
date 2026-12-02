@@ -69,6 +69,8 @@ optional-dependencies.oops = [
 urls.homepage = "https://github.com/OTeam-AI4S/OFoldX"
 urls.issues = "https://github.com/OTeam-AI4S/OFoldX/issues"
 urls.repository = "https://github.com/OTeam-AI4S/OFoldX"
+scripts.ofbench = "ofoldx.bench.__main__:main"
+scripts.ofinfer = "ofoldx.infer:main"
 
 [tool.setuptools]
 packages.find.include = [ "ofoldx*" ]
