@@ -17,6 +17,7 @@ checkpoints, inputs and results.
 | [RFdiffusion](rfdiffusion)   | `design`          | Contigs + optional motifs → protein backbone           | [Hub](https://huggingface.co/oteam/rfdiffusion-base)     |
 | [ODesign](odesign)           | `design`          | Molecular context → polymer or ligand designs          | [Hub](https://huggingface.co/oteam/odesign-protein-flex) |
 | [PXDesign](pxdesign)         | `design`          | Target + binder specification → protein designs        | [Hub](https://huggingface.co/oteam/pxdesign)             |
+| [OFAntibody](ofantibody)     | `design`          | Antigen–antibody complex → antibody backbone + confidence | [Model card](ofantibody)                                 |
 | [BoltzGen](boltzgen)         | `design`          | Binder specification → ranked molecular designs        | [Hub](https://huggingface.co/oteam/boltzgen)             |
 | [ProteinMPNN](proteinmpnn)   | `design`, `score` | Protein backbone → sequence or sequence NLL            | [Hub](https://huggingface.co/oteam/proteinmpnn)          |
 | [LigandMPNN](ligandmpnn)     | `design`, `score` | Backbone + atomic context → sequence or NLL            | [Hub](https://huggingface.co/oteam/ligandmpnn)           |
@@ -26,7 +27,7 @@ checkpoints, inputs and results.
 | [gRNAde](grnade)             | `design`          | RNA conformations + base pairs → RNA sequences         | [Hub](https://huggingface.co/oteam/grnade)               |
 | [OInvFold](oinvfold)         | `design`          | Fixed coordinates → polymer or atom identities         | [Hub](https://huggingface.co/oteam/oinvfold-protein)     |
 
-The Hub links point to an official repository for each family. AlphaFold 3 and
+The Hub links point to an official repository for each family. AlphaFold 3, OFAntibody, and
 Protenix-v2 use locally converted parameters. Follow the family guide to select
 a variant and its task-specific inputs. Composite workflows package their
 required child models together.
