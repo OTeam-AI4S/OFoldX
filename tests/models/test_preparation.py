@@ -48,6 +48,7 @@ from ofoldx.models.chai1 import Chai1Processor
 from ofoldx.models.layout import LayoutTable, slot_map, token_layout
 from ofoldx.models.mol1 import Mol1Processor
 from ofoldx.models.ofold import OFoldProcessor
+from ofoldx.models.ofoldna import OFoldNAProcessor
 from ofoldx.models.opendde1 import OpenDDE1Processor
 from ofoldx.models.opendde2 import OpenDDE2Processor
 from ofoldx.models.openfold3 import OpenFold3Processor
@@ -295,6 +296,7 @@ class TestReferenceInputs:
             pytest.param(Chai1Processor, True, id="chai1"),
             pytest.param(OpenFold3Processor, True, id="openfold3"),
             pytest.param(Mol1Processor, False, id="mol1"),
+            pytest.param(OFoldNAProcessor, False, id="ofoldna"),
             pytest.param(OFoldProcessor, False, id="ofold"),
             pytest.param(OpenDDE1Processor, False, id="opendde1"),
             pytest.param(OpenDDE2Processor, False, id="opendde2"),
