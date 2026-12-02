@@ -12,6 +12,7 @@ Each family guide describes the scientific method, available checkpoints, inputs
 | [Mol-1](mol1)                | `fold`            | Molecular system + evidence → all-atom structure          | [Hub](https://huggingface.co/oteam/mol1)                 |
 | [Protenix](protenix)         | `fold`            | Molecular system + evidence → all-atom structure          | [Hub](https://huggingface.co/oteam/protenix)             |
 | [OFold](ofold)               | `fold`            | Molecular system + evidence → all-atom structure          | [Hub](https://huggingface.co/oteam/ofold-medium)         |
+| [OFoldNA](ofoldna)           | `fold`            | Nucleic acid or complex → structure + confidence          | [Hub](https://huggingface.co/oteam/ofoldna)              |
 | [OpenDDE v1](opendde1)       | `fold`            | Molecular system + evidence → all-atom structure          | [Hub](https://huggingface.co/oteam/opendde1)             |
 | [OpenDDE v2](opendde2)       | `fold`            | Molecular system + evidence → all-atom structure          | [Model card](opendde2)                                   |
 | [OpenFold3](openfold3)       | `fold`            | Molecular system + evidence → all-atom structure          | [Model card](openfold3)                                  |
