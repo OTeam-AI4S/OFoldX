@@ -4,9 +4,7 @@
 > Fold molecules. Unfold possibilities.
 
 OFoldX is a PyTorch library for biomolecular structure prediction and design.
-Use pretrained models to predict structures, design sequences and backbones,
-score candidates, and pack side chains for proteins, nucleic acids, ligands,
-and their complexes.
+Use pretrained models to predict structures, design sequences and backbones, score candidates, and pack side chains for proteins, nucleic acids, ligands, and their complexes.
 
 ## Get Started
 
@@ -24,15 +22,15 @@ from ofoldx.io import read_structure
 
 structure, _ = read_structure("backbone.cif")
 scorer = pipeline("score", model="oteam/proteinmpnn")
-result = scorer(structure, seed=7)
+result = scorer(structure, seed=1016)
 nll = result.scores["designed_sequence_nll"]
 print(nll.value, nll.unit)
 ```
 
-The result reports sequence negative log-likelihood in `nat/residue`. See the
-[model](ofoldx/models) and [pipeline](ofoldx/pipelines) guides for structure
-prediction, molecular design, scoring, and side-chain packing. See the
-[runner guide](ofoldx/runners) for training.
+The result reports sequence negative log-likelihood in `nat/residue`.
+See the [model](ofoldx/models) and [pipeline](ofoldx/pipelines) guides for structure prediction, molecular design, scoring, and side-chain packing.
+See the [runner guide](ofoldx/runners) for training, evaluation, and batch inference (`oftrain`, `ofeval`, `ofinfer`).
+See [benchmarks](ofoldx/benchmarks) for FoldBench evaluation (`ofbench`).
 
 Install the latest source version when you need unreleased changes:
 

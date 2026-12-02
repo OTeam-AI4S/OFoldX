@@ -50,6 +50,7 @@ ACRONYMS = {
     "ccd": "CCD",
     "dockq": "DockQ",
     "edm": "EDM",
+    "foldbench": "FoldBench",
     "gdt": "GDT",
     "io": "I/O",
     "lddt": "lDDT",
@@ -64,6 +65,7 @@ ACRONYMS = {
 SECTION_PACKAGES = {
     "Analysis": ("analysis", PACKAGE_ROOT / "analysis", "ofoldx.analysis"),
     "API Reference": ("reference", PACKAGE_ROOT, "ofoldx"),
+    "Benchmarks": ("benchmarks", PACKAGE_ROOT / "benchmarks", "ofoldx.benchmarks"),
     "Reference Data": ("reference-data", PACKAGE_ROOT / "reference", "ofoldx.reference"),
     "Chemistry": ("chemistry", PACKAGE_ROOT / "chemistry", "ofoldx.chemistry"),
     "Data": ("data", PACKAGE_ROOT / "data", "ofoldx.data"),
@@ -85,6 +87,7 @@ PACKAGE_DOC_TARGETS = {
     ROOT / "privacy.md": "about/privacy.md",
     ROOT / "privacy.zh.md": "about/privacy.md",
     PACKAGE_ROOT / "analysis": "analysis/index.md",
+    PACKAGE_ROOT / "benchmarks": "benchmarks/index.md",
     PACKAGE_ROOT / "reference": "reference-data/index.md",
     PACKAGE_ROOT / "reference" / "ccd": "reference-data/ccd/index.md",
     PACKAGE_ROOT / "reference" / "space_groups": "reference-data/space_groups/index.md",
@@ -122,7 +125,6 @@ class SectionEntry(NamedTuple):
 
 def title_from_slug(slug: str) -> str:
     r"""Turn a package or module slug into a stable navigation label."""
-
     words = []
     for word in re.split(r"[-_/]+", slug):
         if not word:
@@ -258,7 +260,6 @@ def render_page(title: str, *, body: str = "", object_path: str | None = None, m
 
 def source_has_public_api(source: Path) -> bool:
     r"""Include public definitions and constants, including constant-only modules."""
-
     tree = ast.parse(source.read_text(encoding="utf-8"))
     for node in tree.body:
         if isinstance(node, (ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef)) and not node.name.startswith("_"):
@@ -385,7 +386,6 @@ def model_infrastructure_entries() -> list[SectionEntry]:
 
 def model_api_members(readme: Path) -> list[str]:
     r"""Document model interfaces, value types, and helpers used by the README."""
-
     package = f"ofoldx.models.{readme.parent.name}"
     text = readme.read_text(encoding="utf-8")
     referenced = set(re.findall(rf"\]\[{re.escape(package)}\.([^.\]]+)", text))
@@ -531,7 +531,6 @@ def cleanup_generated(docs_dir: Path) -> None:
 
 def on_config(config):
     r"""Materialize generated pages and replace empty navigation sections."""
-
     docs_dir = Path(config["docs_dir"])
     cleanup_generated(docs_dir)
     for path, content in generated_pages():
