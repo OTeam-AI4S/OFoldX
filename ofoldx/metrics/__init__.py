@@ -23,6 +23,7 @@ r"""
 Scientific scores and confidence expectations.
 """
 
+from .alignment import gdt_ts_from_coordinates, tm_score_from_coordinates, tm_score_with_realign
 from .confidence import (
     categorical_entropy_from_logits,
     categorical_expectation,
@@ -34,6 +35,14 @@ from .confidence import (
     resolved_probability_from_logits,
 )
 from .diversity import normalized_psd_projection, sequence_vendi_score, vendi_score
+from .interface import DockQResult, dockq, inter_chain_clash_count
+from .ligand import (
+    lddt_lp_from_coordinates,
+    lddt_pli_from_coordinates,
+    ligand_pocket_mask,
+    ligand_rmsd_from_coordinates,
+)
+from .residue_lddt import residue_lddt_from_coordinates
 from .sequence import (
     amino_acid_fractions,
     sequence_alignment_score,
@@ -43,18 +52,22 @@ from .sequence import (
     sequence_recovery,
     token_recovery,
 )
+from .stereochemistry import StereochemistryResult
 from .structure import (
     aligned_rmsd,
+    aligned_rmsd_from_coordinates,
     backbone_secondary_structure,
     binding_site_adherence,
     binding_site_adherence_curve,
     lddt,
+    lddt_from_coordinates,
     lddt_from_distances,
     secondary_structure_agreement,
     secondary_structure_fractions,
     structure_tm_scores,
 )
 from .tm import (
+    chain_pair_ipsae,
     chain_pair_mean_tm_scores,
     chain_pair_tm_scores,
     directional_ipsae,

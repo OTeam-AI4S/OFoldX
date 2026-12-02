@@ -69,7 +69,6 @@ def amino_acid_fractions(sequence: str) -> dict[str, float]:
     ``sequence`` uses the one-letter designed sequence retained for
     deduplication and diversity selection.
     """
-
     return {
         f"{three_letter}_fraction": sequence.count(one_letter) / len(sequence)
         for one_letter, three_letter in AMINO_ACID_ONE_TO_THREE.items()
@@ -77,10 +76,7 @@ def amino_acid_fractions(sequence: str) -> dict[str, float]:
 
 
 def sequence_recovery(designed: str, native: str) -> float:
-    r"""
-    Return positional sequence recovery against a native designed sequence.
-    """
-
+    r"""Return positional sequence recovery against a native designed sequence."""
     if len(designed) != len(native):
         raise ValueError("sequence recovery requires paired sequences of equal length")
     designed_tokens = torch.tensor([ord(residue) for residue in designed], dtype=torch.long)
@@ -108,7 +104,6 @@ def token_recovery(designed_tokens: Tensor, native_tokens: Tensor, mask: Tensor)
     The token arrays and mask broadcast over any leading candidate axes. Empty
     observation scopes report NaN.
     """
-
     matches, selected = torch.broadcast_tensors(designed_tokens == native_tokens, mask.bool())
     count = selected.sum(dim=-1)
     value = (matches & selected).sum(dim=-1) / count.clamp_min(1)
@@ -123,21 +118,24 @@ def sequence_nll(log_probabilities: Tensor, sequence_tokens: Tensor, mask: Tenso
     candidate axes. Empty scopes report NaN with zero log-probability gradients;
     values at excluded positions are never included in the reduction.
     """
-
+    vocabulary = log_probabilities.shape[-1]
+    if vocabulary == 0:
+        # Provide a gather identity for excluded tokens in an empty vocabulary.
+        log_probabilities = log_probabilities.sum(dim=-1, keepdim=True)
     log_probabilities, tokens, selected = torch.broadcast_tensors(
         log_probabilities, sequence_tokens.unsqueeze(-1), mask.bool().unsqueeze(-1)
     )
     # An excluded observation carries no token identity. Select its payload out
     # before integer lookup, including sentinel/out-of-range ignored token IDs.
-    tokens = torch.where(selected, tokens, 0)[..., :1]
-    in_vocabulary = ((tokens >= 0) & (tokens < log_probabilities.shape[-1])).all()
+    selected = selected[..., 0]
+    tokens = tokens[..., 0]
+    in_vocabulary = (((tokens >= 0) & (tokens < vocabulary)) | ~selected).all()
     if torch.compiler.is_compiling():
         torch._assert_async(in_vocabulary, "scored sequence tokens are outside the vocabulary")
     elif not bool(in_vocabulary):
         raise ValueError("scored sequence tokens are outside the vocabulary")
-    values = torch.where(selected, log_probabilities, 0.0)
-    errors = -values.gather(-1, tokens).squeeze(-1)
-    selected = selected[..., 0]
+    indices = torch.where(selected, tokens, 0).unsqueeze(-1)
+    errors = -log_probabilities.gather(-1, indices).squeeze(-1)
     return weighted_mean(errors, selected)
 
 
@@ -150,33 +148,32 @@ def sequence_alignment_score(first: str, second: str) -> float:
     Corresponding chains align independently; unmatched chains add their length
     without a score. Delimiters add no residues.
     """
-
     score = 0
     num_positions = 0
     for first_chain, second_chain in zip_longest(first.split(":"), second.split(":")):
         num_positions += max(len(first_chain or ""), len(second_chain or ""))
         if first_chain is None or second_chain is None:
             continue
-        previous = -np.arange(len(second_chain) + 1, dtype=np.int64)
-        for first_index, first_residue in enumerate(first_chain, start=1):
-            current = np.empty(len(second_chain) + 1, dtype=np.int64)
-            current[0] = -first_index
-            for index, second_residue in enumerate(second_chain, start=1):
-                current[index] = max(
-                    previous[index - 1] + int(first_residue == second_residue),
-                    previous[index] - 1,
-                    current[index - 1] - 1,
-                )
-            previous = current
+        if len(first_chain) > len(second_chain):
+            first_chain, second_chain = second_chain, first_chain
+        columns = np.arange(len(second_chain) + 1, dtype=np.int64)
+        residues = np.fromiter(map(ord, second_chain), dtype=np.int32, count=len(second_chain))
+        previous = -columns
+        current = np.empty_like(previous)
+        for row, residue in enumerate(first_chain, start=1):
+            current[0] = -row
+            np.maximum(previous[:-1] + (residues == ord(residue)), previous[1:] - 1, out=current[1:])
+            # A gap can extend from any earlier column, losing one point per step.
+            current += columns
+            np.maximum.accumulate(current, out=current)
+            current -= columns
+            previous, current = current, previous
         score += int(previous[-1])
     return score / num_positions if num_positions else float("nan")
 
 
 def sequence_hydrophobicity(sequence: str) -> float:
-    r"""
-    Return the shared Thermo Fisher-like sequence hydrophobicity score.
-    """
-
+    r"""Return the shared Thermo Fisher-like sequence hydrophobicity score."""
     sequence = (sequence or "").strip().upper()
     if not sequence or "X" in sequence:
         return float("nan")
@@ -246,7 +243,6 @@ def sequence_isoelectric_point(sequence: str) -> float:
     bracket so highly acidic or basic sequences retain their actual zero;
     stopping at a fixed 4.05--12 boundary does not solve their charge equation.
     """
-
     positive_pks = {"Nterm": 7.5, "K": 10.0, "R": 12.0, "H": 5.98}
     negative_pks = {"Cterm": 3.55, "D": 4.05, "E": 4.45, "C": 9.0, "Y": 10.0}
     n_terminal_pks = {

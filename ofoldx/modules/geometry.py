@@ -114,7 +114,6 @@ def smoothed_vector_norm(vectors: Tensor, *, eps: float = 1e-8, keepdim: bool = 
 
 def rotate_vectors(vectors: Tensor, rotation: Tensor) -> Tensor:
     r"""Apply row-vector rotation ``vectors @ rotation`` without materializing a matmul."""
-
     return (vectors.unsqueeze(-1) * rotation.unsqueeze(-3)).sum(dim=-2)
 
 
@@ -125,7 +124,6 @@ def apply_rigid_transform(points: Tensor, rotation: Tensor, translation: Tensor)
     leading frame axes. The result is ``points @ rotation.mT + translation``;
     single-vector callers insert their own singleton point axis.
     """
-
     return rotate_vectors(points, rotation.mT) + translation.unsqueeze(-2)
 
 
@@ -136,13 +134,11 @@ def apply_inverse_rigid_transform(points: Tensor, rotation: Tensor, translation:
     ``apply_rigid_transform``. The result is ``(points - translation) @ rotation``.
     Leading frame axes broadcast; callers supply the explicit point axis.
     """
-
     return rotate_vectors(points - translation.unsqueeze(-2), rotation)
 
 
 def normalize_vectors(vectors: Tensor) -> Tensor:
     r"""Normalize each nonzero vector along its last axis in its input dtype."""
-
     scale = vectors.detach().abs().amax(dim=-1, keepdim=True)
     vectors = vectors / scale
     return vectors / torch.linalg.vector_norm(vectors, dim=-1, keepdim=True)
@@ -155,7 +151,6 @@ def quaternion_to_rotation(quaternion: Tensor) -> Tensor:
     nonzero scale, including the opposite gauge. The result has shape
     ``(..., 3, 3)`` and maps a vector as ``rotation @ vector``.
     """
-
     return unit_quaternion_to_rotation(normalize_vectors(quaternion))
 
 
@@ -165,7 +160,6 @@ def unit_quaternion_to_rotation(quaternion: Tensor) -> Tensor:
     The caller supplies unit ``(w, x, y, z)`` coefficients. This operation does
     not normalize them; nonunit coefficients are outside its input contract.
     """
-
     w, x, y, z = quaternion.unbind(dim=-1)
     return torch.stack(
         (
@@ -185,7 +179,6 @@ def rotation_to_quaternion(rotation: Tensor) -> Tensor:
     components. The scalar is nonnegative; at an exact half turn, the first
     strongest vector component is positive.
     """
-
     row0, row1, row2 = rotation.unbind(dim=-2)
     xx, xy, xz = row0.unbind(dim=-1)
     yx, yy, yz = row1.unbind(dim=-1)
@@ -225,7 +218,6 @@ def neighbor_atom_distances(
         Distances ``[B, N, K, A, A]``, with source atom before target atom.
             A packed residue axis retains its original topology.
     """
-
     neighbors = gather_nodes(coordinates.flatten(start_dim=-2), neighbor_indices)
     neighbors = neighbors.unflatten(-1, (coordinates.shape[-2], coordinates.shape[-1]))
     displacement = coordinates.unsqueeze(-3).unsqueeze(-2) - neighbors.unsqueeze(-3)
@@ -254,7 +246,6 @@ def rotation_from_two_vectors(
         `[..., 3, 3]` rotations whose columns are the frame axes, so ``rotation @ local + origin`` maps
             frame coordinates to global coordinates.
     """
-
     x_axis = x_vector / smoothed_vector_norm(x_vector, eps=eps, keepdim=True, backend=backend)
     y_vector = xy_vector - (xy_vector * x_axis).sum(dim=-1, keepdim=True) * x_axis
     y_axis = y_vector / smoothed_vector_norm(y_vector, eps=eps, keepdim=True, backend=backend)
@@ -284,7 +275,6 @@ def dihedral_angle(
     Returns:
         `[...]` dihedral angles in radians, in ``[-pi, pi]``.
     """
-
     axis = third - second
     axis = axis / smoothed_vector_norm(axis, eps=eps, keepdim=True, backend=backend)
     first_bond = first - second
@@ -328,7 +318,6 @@ def atom37_to_torsion_angles(
         ``(torsion_sin_cos, alternative_torsion_sin_cos, torsion_mask)`` with shapes `[..., L, 7, 2]`,
             `[..., L, 7, 2]`, and `[..., L, 7]`; the mask is boolean.
     """
-
     previous_positions = torch.cat([torch.zeros_like(positions[..., :1, :, :]), positions[..., :-1, :, :]], dim=-3)
     previous_mask = torch.cat([torch.zeros_like(atom_mask[..., :1, :]), atom_mask[..., :-1, :]], dim=-2)
     pre_omega = torch.cat([previous_positions[..., 1:3, :], positions[..., :2, :]], dim=-2)
@@ -392,7 +381,6 @@ def torsion_angles_to_frames(
     Returns:
         ``(rotation, translation)`` of the global group frames with shapes `[..., 8, 3, 3]` and `[..., 8, 3]`.
     """
-
     sine = torch.cat([torch.zeros_like(torsion_sin_cos[..., :1, 0]), torsion_sin_cos[..., 0]], dim=-1)
     cosine = torch.cat([torch.ones_like(torsion_sin_cos[..., :1, 1]), torsion_sin_cos[..., 1]], dim=-1)
     zeros = torch.zeros_like(sine)
@@ -441,7 +429,6 @@ def frames_to_atom14_positions(
     Returns:
         `[..., 14, 3]` global atom14 positions; undefined atoms are zero.
     """
-
     atom_rotation = torch.take_along_dim(rotation, atom14_to_rigid_group[..., None, None], dim=-3)
     atom_translation = torch.take_along_dim(translation, atom14_to_rigid_group[..., None], dim=-2)
     positions = (atom_rotation @ atom14_rigid_group_positions.unsqueeze(-1)).squeeze(-1) + atom_translation
@@ -450,7 +437,6 @@ def frames_to_atom14_positions(
 
 def virtual_beta_carbon(nitrogen: Tensor, alpha_carbon: Tensor, carbon: Tensor) -> Tensor:
     r"""Reconstruct the idealized protein Cβ coordinate from N, Cα, and C coordinates."""
-
     b = alpha_carbon - nitrogen
     c = carbon - alpha_carbon
     return -0.58273431 * torch.cross(b, c, dim=-1) + 0.56802827 * b - 0.54067466 * c + alpha_carbon
@@ -462,6 +448,7 @@ def kabsch_transform(
     target: Tensor,
     weight: Tensor,
     eps: float = 1e-8,
+    svd_driver: str | None = "gesvd",
     backend: str = "auto",
 ) -> tuple[Tensor, Tensor, Tensor]:
     r"""
@@ -477,12 +464,13 @@ def kabsch_transform(
         target: Target coordinates ``[..., N, 3]``.
         weight: Non-negative per-point weights ``[..., N]``.
         eps: Denominator used when total weight is zero.
+        svd_driver: CUDA SVD driver. Pass ``None`` to use PyTorch's driver selection.
+        backend: Operator provider.
 
     Returns:
         Column-vector rotation and source/target centroids. Apply to row-vector
             coordinates as ``(source - source_centroid) @ rotation.mT + target_centroid``.
     """
-
     dtype = torch.promote_types(torch.promote_types(source.dtype, target.dtype), weight.dtype)
     source = source.to(dtype=dtype)
     target = target.to(dtype=dtype)
@@ -500,7 +488,7 @@ def kabsch_transform(
     products = target_centered.unsqueeze(-1) * source_centered.unsqueeze(-2)
     covariance = weighted_mean(products.movedim(-3, -1), weight_f.unsqueeze(-2).unsqueeze(-2), backend=backend)
     covariance = torch.where(present.unsqueeze(-1).unsqueeze(-1), covariance, empty_mean)
-    u, _, v = torch.linalg.svd(covariance, driver="gesvd" if covariance.is_cuda else None)
+    u, _, v = torch.linalg.svd(covariance, driver=svd_driver if covariance.is_cuda else None)
     v = v.mH
     correction = torch.eye(source.shape[-1], dtype=covariance.dtype, device=covariance.device)
     correction = correction.expand(*covariance.shape[:-2], source.shape[-1], source.shape[-1]).clone()
@@ -515,6 +503,7 @@ def rigid_alignment_transform(
     target: Tensor,
     weight: Tensor,
     eps: float = 1e-8,
+    svd_driver: str | None = "gesvd",
     backend: str = "auto",
 ) -> tuple[Tensor, Tensor, Tensor]:
     r"""
@@ -536,6 +525,8 @@ def rigid_alignment_transform(
         target: `[..., N, 3]` target coordinates.
         weight: `[..., N]` non-negative per-point weights; points with weight ``0`` are ignored.
         eps: Denominator used for all-zero weights; positive weights normalize exactly.
+        svd_driver: CUDA SVD driver. Pass ``None`` to use PyTorch's driver selection.
+        backend: Operator provider.
 
     Returns:
         ``(rotation, source_centroid, target_centroid)``: a `[..., 3, 3]` rotation mapping
@@ -544,16 +535,21 @@ def rigid_alignment_transform(
             ``(source - source_centroid) @ rotation.mT + target_centroid`` for row-vector
             coordinates: the returned rotation maps column vectors onto the target.
     """
-
     with torch.no_grad():
         rotation, source_centroid, target_centroid = kabsch_transform(
-            source=source, target=target, weight=weight, eps=eps, backend=backend
+            source=source, target=target, weight=weight, eps=eps, backend=backend, svd_driver=svd_driver
         )
     return rotation.detach(), source_centroid.detach(), target_centroid.detach()
 
 
 def weighted_rigid_align(
-    *, source: Tensor, target: Tensor, weight: Tensor, eps: float = 1e-8, backend: str = "auto"
+    *,
+    source: Tensor,
+    target: Tensor,
+    weight: Tensor,
+    eps: float = 1e-8,
+    svd_driver: str | None = "gesvd",
+    backend: str = "auto",
 ) -> Tensor:
     r"""
     Rigidly align ``source`` onto ``target`` with a weighted Kabsch fit.
@@ -571,13 +567,14 @@ def weighted_rigid_align(
         target: `[..., N, 3]` target coordinates.
         weight: `[..., N]` non-negative per-point weights; points with weight ``0`` are ignored.
         eps: Denominator used for all-zero weights; positive weights normalize exactly.
+        svd_driver: CUDA SVD driver. Pass ``None`` to use PyTorch's driver selection.
+        backend: Operator provider.
 
     Returns:
         Aligned ``source`` of shape `[..., N, 3]`, detached from autograd.
     """
-
     rotation, source_centroid, target_centroid = rigid_alignment_transform(
-        source=source, target=target, weight=weight, eps=eps, backend=backend
+        source=source, target=target, weight=weight, eps=eps, backend=backend, svd_driver=svd_driver
     )
     source_centered = source - source_centroid
     aligned = apply_rigid_transform(source_centered, rotation, target_centroid.squeeze(-2))
@@ -608,7 +605,6 @@ def uniform_random_rotation(
     Returns:
         Rotation matrices of shape `[num_samples, 3, 3]`, each orthonormal with determinant ``+1``.
     """
-
     device = torch.get_default_device() if device is None else device
     random_device = device if generator is None else generator.device
     random = torch.empty((num_samples, 3), device=random_device, dtype=dtype).uniform_(generator=generator).to(device)
@@ -647,7 +643,6 @@ def local_backbone_frame_features(
     Returns:
         Direction features `[B, L, P, 4]`.
     """
-
     frame = rotation_from_two_vectors(nitrogen - alpha_carbon, carbon - alpha_carbon, backend=backend)
     local = torch.einsum("blqp,blyq->blyp", frame, points - alpha_carbon[:, :, None])
     planar_radius = smoothed_vector_norm(local[..., :2], eps=1e-8, backend=backend)

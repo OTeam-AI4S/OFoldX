@@ -23,6 +23,7 @@ import math
 
 import pytest
 import torch
+from danling.tensors import NestedTensor
 
 from ofoldx.metrics import (
     categorical_entropy_from_logits,
@@ -102,6 +103,93 @@ def test_minimum_error_missing_values(dtype) -> None:
     torch.testing.assert_close(torch.autograd.grad(result.sum(), empty)[0], torch.zeros_like(empty))
 
 
+@pytest.mark.parametrize("dtype", [torch.float16, torch.bfloat16, torch.float32, torch.float64])
+def test_minimum_error_only_shares_gradient_among_selected_ties(dtype) -> None:
+    values = torch.tensor(
+        [[torch.inf, torch.inf, torch.nan], [4.0, 4.0, 0.0], [-torch.inf, -torch.inf, 0.0], [1.0, 2.0, 3.0]],
+        dtype=dtype,
+        requires_grad=True,
+    )
+    mask = torch.tensor([[True, False, False], [True, True, False], [True, True, False], [False, False, False]])
+    result = minimum_confidence_error(values, mask, dim=(-1,))
+    expected = values.new_tensor([torch.inf, 4.0, -torch.inf, torch.nan])
+    torch.testing.assert_close(result, expected, equal_nan=True)
+    weights = values.new_tensor([[1.0, 0.0, 0.0], [0.5, 0.5, 0.0], [0.5, 0.5, 0.0], [0.0, 0.0, 0.0]])
+    torch.testing.assert_close(torch.autograd.grad(result.sum(), values)[0], weights)
+
+
+def test_minimum_error_large_half_precision_infinite_tie() -> None:
+    values = torch.full((70000,), torch.inf, dtype=torch.float16, requires_grad=True)
+    mask = torch.ones_like(values, dtype=torch.bool)
+    mask[-1] = False
+    gradient = torch.autograd.grad(minimum_confidence_error(values, mask, dim=()), values)[0]
+    expected = torch.full_like(values, 1.0 / 69999)
+    expected[-1] = 0.0
+    torch.testing.assert_close(gradient, expected, rtol=0, atol=0)
+
+
+def test_minimum_error_uses_true_ragged_observation_counts() -> None:
+    values = [torch.full((n, n), torch.inf, requires_grad=True) for n in (2, 3)]
+    masks = [torch.eye(n, dtype=torch.bool) for n in (2, 3)]
+    result = minimum_confidence_error(NestedTensor(values, ragged_dims=(0, 1)), NestedTensor(masks, ragged_dims=(0, 1)))
+    torch.testing.assert_close(result, torch.full((2,), torch.inf))
+    gradients = torch.autograd.grad(result.sum(), values)
+    for gradient, mask in zip(gradients, masks, strict=True):
+        torch.testing.assert_close(gradient, mask.to(gradient) / len(mask))
+
+
+@pytest.mark.parametrize("batch_first", [True, False])
+@pytest.mark.parametrize("inference", [True, False])
+def test_minimum_error_allows_empty_samples_in_a_ragged_batch(batch_first: bool, inference: bool) -> None:
+    values = [torch.empty(0, 0, requires_grad=True), torch.full((2, 2), torch.inf, requires_grad=True)]
+    masks = [torch.empty(0, 0, dtype=torch.bool), torch.eye(2, dtype=torch.bool)]
+    inputs = NestedTensor(values, batch_first=batch_first, ragged_dims=(0, 1))
+    eligible = NestedTensor(masks, batch_first=batch_first, ragged_dims=(0, 1))
+    with torch.inference_mode(inference):
+        result = minimum_confidence_error(inputs, eligible, dim=(-2, -1) if batch_first else (0, -1))
+    torch.testing.assert_close(result, torch.tensor([torch.nan, torch.inf]), equal_nan=True)
+    if not inference:
+        empty, observed = torch.autograd.grad(result.nansum(), values)
+        assert empty.shape == (0, 0)
+        torch.testing.assert_close(observed, torch.eye(2) / 2)
+
+
+@pytest.mark.parametrize("batch_first", [True, False])
+@pytest.mark.parametrize("compiled", [True, False])
+def test_minimum_error_keeps_ragged_samples_when_reducing_one_axis(batch_first: bool, compiled: bool) -> None:
+    values = [
+        torch.empty(2, 0, requires_grad=True),
+        torch.tensor([[torch.inf, torch.inf], [0.0, 1.0], [3.0, 4.0]], requires_grad=True),
+    ]
+    inputs = NestedTensor(values, batch_first=batch_first, ragged_dims=(0, 1))
+    reduce = (
+        torch.compile(minimum_confidence_error, fullgraph=True, backend="aot_eager")
+        if compiled
+        else minimum_confidence_error
+    )
+    result = reduce(inputs, torch.ones_like(inputs, dtype=torch.bool), dim=(-1,))
+    assert isinstance(result, NestedTensor) and result.batch_first == batch_first
+    empty, observed = result.unbind(int(not batch_first))
+    torch.testing.assert_close(empty, torch.full((2,), torch.nan), equal_nan=True)
+    torch.testing.assert_close(observed, torch.tensor([torch.inf, 0.0, 3.0]))
+    empty_gradient, gradient = torch.autograd.grad(empty.nansum() + observed.sum(), values)
+    assert empty_gradient.shape == (2, 0)
+    torch.testing.assert_close(gradient, torch.tensor([[0.5, 0.5], [1.0, 0.0], [1.0, 0.0]]))
+
+
+def test_minimum_error_vmap_and_forward_mode() -> None:
+    values = torch.tensor([[torch.inf, torch.inf, torch.inf], [1.0, 4.0, 0.0], [torch.nan, 1.0, 2.0]])
+    mask = torch.tensor([[True, False, True], [True, True, False], [False, False, False]])
+    tangent = torch.tensor([[2.0, torch.nan, 6.0], [3.0, 5.0, 2.0], [0.0, 1.0, 0.0]])
+
+    def reduce_rows(rows):
+        return torch.vmap(lambda value, selected: minimum_confidence_error(value, selected, dim=(-1,)))(rows, mask)
+
+    result, derivative = torch.func.jvp(reduce_rows, (values,), (tangent,))
+    torch.testing.assert_close(result, values.new_tensor([torch.inf, 1.0, torch.nan]), equal_nan=True)
+    torch.testing.assert_close(derivative, values.new_tensor([4.0, 3.0, 0.0]))
+
+
 def test_resolved_probability_uses_canonical_positive_class() -> None:
     logits = torch.tensor([[0.0, torch.log(torch.tensor(3.0)).item()]], dtype=torch.float64)
     torch.testing.assert_close(resolved_probability_from_logits(logits), logits.new_tensor([0.75]))
@@ -143,6 +231,21 @@ def test_plddt_from_logits_equation() -> None:
     )
 
     torch.testing.assert_close(plddt_from_logits(logits), expected)
+
+
+@pytest.mark.parametrize(("dtype", "bins", "index"), [(torch.bfloat16, 512, 257), (torch.float16, 4096, 2049)])
+def test_categorical_mean_preserves_low_precision_midpoints(dtype, bins, index) -> None:
+    logits = torch.full((bins,), -torch.inf, dtype=dtype)
+    logits[index] = 0.0
+    expected = logits.new_tensor((index + 0.5) / bins)
+    torch.testing.assert_close(categorical_mean(logits), expected, atol=0, rtol=0)
+
+
+def test_categorical_mean_empty_bin_axis_has_zero_gradients() -> None:
+    logits = torch.empty(2, 0, dtype=torch.float64, requires_grad=True)
+    result = categorical_mean(logits)
+    assert result.shape == (2,) and result.isnan().all()
+    torch.testing.assert_close(torch.autograd.grad(result.sum(), logits)[0], torch.zeros_like(logits))
 
 
 def test_categorical_entropy_missing_categories_have_zero_terms_and_gradients() -> None:

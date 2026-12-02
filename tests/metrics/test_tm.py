@@ -26,6 +26,7 @@ import torch
 from danling import NestedTensor
 
 from ofoldx.metrics import (
+    chain_pair_ipsae,
     chain_pair_mean_tm_scores,
     chain_pair_tm_scores,
     directional_ipsae,
@@ -142,6 +143,65 @@ def test_chain_pair_scores_retain_owner_weights_and_chain_identity_order() -> No
     expected_gradients = torch.autograd.grad(expected.sum(), (values, weights))
     for actual_gradient, expected_gradient in zip(actual_gradients, expected_gradients, strict=True):
         torch.testing.assert_close(actual_gradient, expected_gradient)
+
+
+@pytest.mark.parametrize("metric", [chain_pair_tm_scores, chain_pair_mean_tm_scores])
+@pytest.mark.parametrize(
+    "device",
+    ["cpu", pytest.param("cuda", marks=pytest.mark.skipif(not torch.cuda.is_available(), reason="CUDA required"))],
+)
+def test_chain_pair_scores_broadcast_leading_axes(metric, device) -> None:
+    values = torch.tensor([[0.2, 0.6, 0.9], [0.8, 0.3, 0.4], [0.1, 0.4, 0.5]], dtype=torch.float64, device=device)
+    chains = torch.tensor([[0, 0, 1], [1, 1, 0]], device=device)
+    pair_weights = values.new_tensor([[[[1.0, 1, 0]]], [[[0.0, 1, 1]]]])
+    actual = metric(values, chains, [1, 0, 1, 4], pair_weights=pair_weights)
+    expected = torch.stack(
+        [
+            torch.stack([metric(values, assignment, [1, 0, 1, 4], pair_weights=weight) for assignment in chains])
+            for weight in pair_weights[:, 0]
+        ]
+    )
+    assert actual.shape == (2, 2, 4, 4)
+    torch.testing.assert_close(actual, expected)
+    torch.testing.assert_close(actual[..., 0, :], actual[..., 2, :])
+    torch.testing.assert_close(actual[..., :, 3], torch.zeros_like(actual[..., :, 3]))
+
+
+def test_chain_pair_best_frame_ties_use_the_first_frame_for_gradients() -> None:
+    values = torch.tensor([[0.25, 0.75], [0.75, 0.25]], dtype=torch.float64, requires_grad=True)
+    scores = chain_pair_tm_scores(values, torch.tensor([0, 0]), [0, 1])
+    torch.testing.assert_close(scores, values.new_tensor([[0.5, 0.0], [0.0, 0.0]]))
+    gradient = torch.autograd.grad(scores.sum(), values)[0]
+    torch.testing.assert_close(gradient, values.new_tensor([[0.5, 0.5], [0.0, 0.0]]))
+
+
+def test_chain_pair_tm_scores_match_directional_fp64_permuted_tie_vjp() -> None:
+    values = torch.zeros((6, 6), dtype=torch.float64)
+    values[:2, 2:] = values.new_tensor([[0.1, 0.2, 0.3, 0.4], [0.2, 0.4, 0.3, 0.1]])
+    values.requires_grad_()
+    chains = torch.tensor([0, 0, 1, 1, 1, 1])
+    weights = (chains == 0)[:, None] & (chains == 1)[None, :]
+    direct = predicted_tm_score(values, pair_weights=weights)
+    grouped = chain_pair_tm_scores(values, chains, [0, 1])[0, 1]
+    torch.testing.assert_close(grouped, direct, rtol=0, atol=0)
+
+    expected_gradient = torch.zeros_like(values)
+    expected_gradient[0, 2:] = 0.25
+    torch.testing.assert_close(torch.autograd.grad(grouped, values)[0], expected_gradient)
+    torch.testing.assert_close(torch.autograd.grad(direct, values)[0], expected_gradient)
+
+
+@pytest.mark.parametrize("metric", [chain_pair_tm_scores, chain_pair_mean_tm_scores])
+def test_empty_chain_pair_tm_scores_preserve_broadcast_batches(metric) -> None:
+    values = torch.full((3, 3), torch.nan, dtype=torch.float64, requires_grad=True)
+    chains = torch.zeros(2, 3, dtype=torch.long)
+    weights = torch.ones(4, 1, 1, 1, requires_grad=True)
+    actual = metric(values, chains, [], pair_weights=weights)
+    assert actual.shape == (4, 2, 0, 0)
+    assert actual.dtype == values.dtype
+    value_grad, weight_grad = torch.autograd.grad(actual.sum(), (values, weights))
+    torch.testing.assert_close(value_grad, torch.zeros_like(values))
+    torch.testing.assert_close(weight_grad, torch.zeros_like(weights))
 
 
 @pytest.mark.parametrize("weight_scale", [1.0, 1e-8])
@@ -359,7 +419,7 @@ def test_tm_equations() -> None:
 
 @pytest.mark.parametrize("reverse", [False, True])
 def test_directional_ipsae_mask_count_and_gradient(reverse: bool) -> None:
-    generator = torch.Generator().manual_seed(71)
+    generator = torch.Generator().manual_seed(1016)
     pae = (torch.rand(40, 40, generator=generator, dtype=torch.float64) * 12).requires_grad_()
     source = torch.arange(40) >= 38
     target = torch.arange(40) < 37
@@ -408,6 +468,156 @@ def test_directional_ipsae_unobserved_source() -> None:
         token_mask=selected,
     )
     torch.testing.assert_close(result, torch.zeros(2))
+
+
+@pytest.mark.parametrize("excluded", [torch.nan, torch.inf, -torch.inf])
+def test_directional_ipsae_masked_nonfinite_errors_have_zero_gradients(excluded: float) -> None:
+    pae = torch.tensor([[1.0, excluded], [2.0, 3.0]], dtype=torch.float64, requires_grad=True)
+    selected = torch.tensor([True, False])
+    valid = torch.ones(2, dtype=torch.bool)
+    score = directional_ipsae(pae, source_mask=selected, target_mask=selected, frame_mask=valid, token_mask=valid)
+    torch.testing.assert_close(score, pae.new_tensor(0.5))
+    torch.testing.assert_close(torch.autograd.grad(score, pae)[0], pae.new_tensor([[-0.5, 0.0], [0.0, 0.0]]))
+
+
+@pytest.mark.parametrize("dtype", [torch.float32, torch.float64])
+def test_ipsae_excludes_invalid_selected_errors(dtype) -> None:
+    pae = torch.full((6, 6), 25.0, dtype=dtype)
+    pae[0, 1:] = pae.new_tensor([1.0, -2.0, -torch.inf, torch.inf, torch.nan])
+    pae.requires_grad_()
+    chains = torch.tensor([0, 1, 1, 1, 1, 1])
+    valid = torch.ones_like(chains, dtype=torch.bool)
+    expected_gradient = torch.zeros_like(pae)
+    expected_gradient[0, 1] = -0.5
+
+    direct = directional_ipsae(
+        pae,
+        source_mask=chains == 0,
+        target_mask=chains == 1,
+        frame_mask=valid,
+        token_mask=valid,
+        cutoff=25.0,
+    )
+    grouped = chain_pair_ipsae(pae, chains, [0, 1], frame_mask=valid, token_mask=valid, cutoff=25.0)
+    for score in (direct, grouped[0, 1]):
+        torch.testing.assert_close(score, pae.new_tensor(0.5))
+        torch.testing.assert_close(torch.autograd.grad(score, pae)[0], expected_gradient)
+
+
+def test_directional_ipsae_masked_finite_half_precision_error_has_zero_gradient() -> None:
+    pae = torch.tensor([[1.0, 40000.0], [2.0, 3.0]], dtype=torch.float16, requires_grad=True)
+    source = torch.tensor([True, False])
+    valid = torch.ones(2, dtype=torch.bool)
+    score = directional_ipsae(pae, source_mask=source, target_mask=valid, frame_mask=valid, token_mask=valid)
+    torch.testing.assert_close(score, pae.new_tensor(0.5))
+    torch.testing.assert_close(torch.autograd.grad(score, pae)[0], pae.new_tensor([[-0.5, 0.0], [0.0, 0.0]]))
+
+
+def test_directional_ipsae_preserves_zero_weight_sensitivity() -> None:
+    pae = torch.tensor([[1.0, 2.0], [4.0, 3.0]], dtype=torch.float64, requires_grad=True)
+    source = torch.tensor([True, False])
+    target = torch.tensor([1.0, 0.0], dtype=pae.dtype, requires_grad=True)
+    valid = torch.ones_like(source)
+    score = directional_ipsae(pae, source_mask=source, target_mask=target, frame_mask=valid, token_mask=valid)
+    value_gradient, mask_gradient = torch.autograd.grad(score, (pae, target))
+    torch.testing.assert_close(value_gradient, pae.new_tensor([[-0.5, 0.0], [0.0, 0.0]]))
+    torch.testing.assert_close(mask_gradient, pae.new_tensor([0.0, -0.3]))
+
+
+@pytest.mark.parametrize(
+    "device",
+    ["cpu", pytest.param("cuda", marks=pytest.mark.skipif(not torch.cuda.is_available(), reason="CUDA required"))],
+)
+@pytest.mark.parametrize("dtype", [torch.float32, torch.float64])
+def test_chain_pair_ipsae_vjp(device, dtype) -> None:
+    generator = torch.Generator().manual_seed(1016)
+    pae = (torch.rand(75, 75, generator=generator, dtype=dtype).to(device) * 12).requires_grad_()
+    assignments = torch.tensor([4] * 40 + [1] * 30 + [-1] * 5, device=device)
+    chain_index = torch.stack((assignments, assignments.roll(5)))[:, None]
+    frame = torch.arange(75, device=device)[None, :] % torch.arange(2, 5, device=device)[:, None] != 0
+    token = torch.arange(75, device=device) % 7 != 0
+    chains = (1, 4, 9)
+    floors = pae.new_tensor([[1.0, 2.0, 1.0], [1.5, 1.0, 1.0], [1.0, 1.0, 1.0]])
+    actual = chain_pair_ipsae(
+        pae, chain_index, chains, frame_mask=frame, token_mask=token, d0_min=floors, cutoff=10.0, backend="eager"
+    )
+    zero = pae.new_zeros((2, 3))
+    rows = []
+    for row, source in enumerate(chains):
+        columns = []
+        for column, target in enumerate(chains):
+            columns.append(
+                zero
+                if row == column
+                else directional_ipsae(
+                    pae,
+                    source_mask=chain_index == source,
+                    target_mask=chain_index == target,
+                    frame_mask=frame,
+                    token_mask=token,
+                    d0_min=floors[row, column],
+                    cutoff=10.0,
+                )
+            )
+        rows.append(torch.stack(columns, dim=-1))
+    expected = torch.stack(rows, dim=-2)
+    assert actual.shape == (2, 3, 3, 3)
+    torch.testing.assert_close(actual, expected)
+    probe = torch.rand(actual.shape, generator=generator, dtype=pae.dtype).to(device)
+    actual_gradient = torch.autograd.grad(actual, pae, probe)[0]
+    expected_gradient = torch.autograd.grad(expected, pae, probe)[0]
+    torch.testing.assert_close(actual_gradient, expected_gradient)
+
+
+def test_chain_pair_ipsae_first_frame_wins_ties() -> None:
+    pae = torch.tensor(
+        [[40000.0, 40000.0, 1.0], [40000.0, 40000.0, 1.0], [1.0, 3.0, 40000.0]], dtype=torch.float16, requires_grad=True
+    )
+    chains = torch.tensor([0, 0, 1])
+    valid = torch.ones_like(chains, dtype=torch.bool)
+    scores = chain_pair_ipsae(pae, chains, [0, 1], frame_mask=valid, token_mask=valid)
+    torch.testing.assert_close(scores[0, 1], pae.new_tensor(0.5))
+    expected = torch.zeros_like(pae)
+    expected[0, 2] = -0.5
+    torch.testing.assert_close(torch.autograd.grad(scores[0, 1], pae)[0], expected)
+
+
+@pytest.mark.parametrize(
+    "device",
+    ["cpu", pytest.param("cuda", marks=pytest.mark.skipif(not torch.cuda.is_available(), reason="CUDA required"))],
+)
+def test_chain_pair_ipsae_matches_directional_fp64_permuted_tie_vjp(device) -> None:
+    pae = torch.full((6, 6), 20.0, dtype=torch.float64, device=device)
+    pae[:2, 2:] = pae.new_tensor([[1.0, 2.0, 3.0, 4.0], [1.0, 3.0, 2.0, 4.0]])
+    pae.requires_grad_()
+    chains = torch.tensor([0, 0, 1, 1, 1, 1], device=device)
+    valid = torch.ones_like(chains, dtype=torch.bool)
+    direct = directional_ipsae(
+        pae, source_mask=chains == 0, target_mask=chains == 1, frame_mask=valid, token_mask=valid
+    )
+    grouped = chain_pair_ipsae(pae, chains, [0, 1], frame_mask=valid, token_mask=valid, backend="eager")[0, 1]
+    torch.testing.assert_close(grouped, direct, rtol=0, atol=0)
+
+    expected_gradient = torch.zeros_like(pae)
+    errors = pae.detach()[0, 2:]
+    expected_gradient[0, 2:] = -0.5 * errors / (1 + errors.square()).square()
+    torch.testing.assert_close(torch.autograd.grad(grouped, pae)[0], expected_gradient)
+    torch.testing.assert_close(torch.autograd.grad(direct, pae)[0], expected_gradient)
+
+
+@pytest.mark.parametrize("chain_ids", [(), (0,)])
+def test_chain_pair_ipsae_empty_off_diagonal_keeps_zero_gradients(chain_ids) -> None:
+    pae = torch.full((3, 3), torch.nan, dtype=torch.float64, requires_grad=True)
+    chains = torch.zeros(2, 3, dtype=torch.long)
+    frame = torch.ones(4, 1, 3, requires_grad=True)
+    token = torch.ones(3, requires_grad=True)
+    floor = torch.ones((), dtype=pae.dtype, requires_grad=True)
+    result = chain_pair_ipsae(pae, chains, chain_ids, frame_mask=frame, token_mask=token, d0_min=floor)
+    shape = (4, 2, len(chain_ids), len(chain_ids))
+    torch.testing.assert_close(result, pae.new_zeros(shape))
+    inputs = (pae, frame, token, floor)
+    for gradient, value in zip(torch.autograd.grad(result.sum(), inputs), inputs, strict=True):
+        torch.testing.assert_close(gradient, torch.zeros_like(value))
 
 
 def test_empty_source_retains_broadcasted_score_batches_and_dtype() -> None:

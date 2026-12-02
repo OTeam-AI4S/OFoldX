@@ -33,6 +33,9 @@ import numpy as np
 import torch
 from numpy.typing import NDArray
 
+from ._coordinates import check_correspondence, prepare_coordinates
+from ._rigid import align_coordinates, measured_rmsd, paired_observations
+
 
 def backbone_secondary_structure(
     backbone: NDArray,
@@ -52,7 +55,6 @@ def backbone_secondary_structure(
     neighbors instead of array offsets. Beta bridges can cross chain boundaries.
     This is the simplified three-state operation, not a complete mkdssp program.
     """
-
     backbone = np.asarray(backbone)
     num_residues = len(backbone)
     if not num_residues:
@@ -120,10 +122,7 @@ def backbone_secondary_structure(
 
 
 def secondary_structure_fractions(assignments: Mapping[Any, str] | Sequence[str]) -> dict[str, float]:
-    r"""
-    Return loop, helix, and sheet fractions for ``L/H/E`` assignments.
-    """
-
+    r"""Return loop, helix, and sheet fractions for ``L/H/E`` assignments."""
     values = tuple(assignments.values()) if isinstance(assignments, Mapping) else tuple(assignments)
     if not values:
         return {"loop": float("nan"), "helix": float("nan"), "sheet": float("nan")}
@@ -144,7 +143,6 @@ def secondary_structure_agreement(
     ``None`` and integer zero conditioning entries are ignored. Integer
     conditioning labels one, two, and three mean ``L``, ``H``, and ``E``.
     """
-
     predicted_array = np.asarray(predicted)
     normalized_conditioned: list[str | None] = []
     for value in conditioned:
@@ -203,7 +201,6 @@ def binding_site_adherence(
     the upstream metric name, it is a nearest-center distance fraction rather
     than an RMSD.
     """
-
     return binding_site_adherence_curve(
         binding_site_coordinates,
         design_coordinates,
@@ -223,7 +220,6 @@ def binding_site_adherence_curve(
     An empty design covers no binding sites; an empty binding-site observation
     domain has an undefined fraction (NaN).
     """
-
     distances = np.linalg.norm(
         np.asarray(binding_site_coordinates)[:, None] - np.asarray(design_coordinates)[None, :],
         axis=-1,
@@ -233,6 +229,9 @@ def binding_site_adherence_curve(
         threshold: float(np.mean(minimum_distance < threshold)) if len(minimum_distance) else float("nan")
         for threshold in thresholds
     }
+
+
+_INTEGER_DISTANCE_DTYPES = (torch.uint8, torch.int8, torch.int16, torch.int32, torch.int64)
 
 
 def lddt_from_distances(
@@ -249,20 +248,115 @@ def lddt_from_distances(
     refer to the same atom before this reduction. Each selected pair contributes
     the mean of strict 0.5, 1, 2 and 4 angstrom distance-error comparisons. Empty
     domains report NaN; a caller may replace that undefined mean according to
-    its scientific use of the score.
+    its scientific use of the score. Float16 and bfloat16 scores accumulate in
+    float32 and return in the promoted score dtype.
     """
-
-    distance_error = (predicted_distance - reference_distance).abs()
+    if predicted_distance.dtype in _INTEGER_DISTANCE_DTYPES and reference_distance.dtype in _INTEGER_DISTANCE_DTYPES:
+        predicted_wide = predicted_distance.to(torch.int64)
+        reference_wide = reference_distance.to(torch.int64)
+        smaller = torch.minimum(predicted_wide, reference_wide)
+        larger = torch.maximum(predicted_wide, reference_wide)
+        # Every difference of 4 Å or more has the same score. Limit the
+        # subtraction's range so it remains exact even for int64 inputs.
+        ceiling = smaller.clamp_max(torch.iinfo(torch.int64).max - 4) + 4
+        distance_error = torch.minimum(larger, ceiling) - smaller
+    else:
+        distance_error = (predicted_distance - reference_distance).abs()
     score = 0.25 * (
         (distance_error < 0.5).to(distance_error)
         + (distance_error < 1.0).to(distance_error)
         + (distance_error < 2.0).to(distance_error)
         + (distance_error < 4.0).to(distance_error)
     )
-    selected = pair_mask.bool().expand_as(score)
+    score, selected = torch.broadcast_tensors(score, pair_mask.bool())
     count = selected.sum(dim=dim)
-    value = score.masked_fill(~selected, 0).sum(dim=dim) / count.clamp_min(1)
+    accumulation_dtype = torch.float32 if score.dtype in (torch.float16, torch.bfloat16) else score.dtype
+    value = score.masked_fill(~selected, 0).sum(dim=dim, dtype=accumulation_dtype) / count.clamp_min(1)
+    value = value.to(score.dtype)
     return torch.where(count > 0, value, value.new_full((), float("nan")))
+
+
+def lddt_from_coordinates(
+    reference: torch.Tensor,
+    predicted: torch.Tensor,
+    *,
+    pair_mask: torch.Tensor | None = None,
+    cutoff: float | torch.Tensor = 15.0,
+) -> torch.Tensor:
+    r"""Return lDDT for batches of already corresponding Cartesian coordinates.
+
+    Inputs have shape [..., N, 3] on the same device and broadcast over batch
+    dimensions. The optional mask and cutoff broadcast over [..., N, N] and
+    may be supplied on the CPU.
+    The score includes pairs below the reference cutoff in angstroms, with
+    the diagonal removed. Callers supply the atom correspondence and any
+    additional pair exclusions. Computation uses float64 if either coordinate
+    tensor is float64, and float32 otherwise. Empty pair domains return NaN.
+    Pair distances are dense, with quadratic memory in N.
+    """
+    from ..modules.functional import pairwise_distance
+
+    reference, predicted = prepare_coordinates(reference, predicted)
+    check_correspondence(reference, predicted)
+    device = reference.device
+    if isinstance(cutoff, torch.Tensor):
+        cutoff = cutoff.to(device=device)
+    if pair_mask is not None:
+        pair_mask = pair_mask.to(device=device, dtype=torch.bool)
+
+    reference_distance = pairwise_distance(reference)
+    predicted_distance = pairwise_distance(predicted)
+    diagonal = torch.eye(reference.shape[-2], dtype=torch.bool, device=device)
+    selected = (reference_distance < cutoff) & ~diagonal
+    if pair_mask is not None:
+        selected = selected & pair_mask
+    return lddt_from_distances(predicted_distance, reference_distance, selected)
+
+
+@torch.no_grad()
+def aligned_rmsd_from_coordinates(
+    reference: torch.Tensor,
+    predicted: torch.Tensor,
+    *,
+    align_mask: torch.Tensor | None = None,
+    measure_mask: torch.Tensor | None = None,
+) -> torch.Tensor:
+    r"""Return RMSD after fitting a proper rigid transform to corresponding coordinates.
+
+    Coordinates have shape [..., N, 3] and masks broadcast over [..., N].
+    The alignment mask defaults to all atoms, and the measurement mask
+    defaults to the alignment mask. Empty selections and nonfinite
+    coordinates in either selection return NaN for that batch item.
+    Computation stays on the input device and uses float64 if either coordinate
+    tensor is float64, and float32 otherwise, even under autocast.
+    """
+    reference, predicted = prepare_coordinates(reference, predicted)
+    check_correspondence(reference, predicted)
+    if align_mask is not None:
+        align_mask = align_mask.to(device=reference.device, dtype=torch.bool)
+    if measure_mask is not None:
+        measure_mask = measure_mask.to(device=reference.device, dtype=torch.bool)
+    return _aligned_rmsd(reference, predicted, align_mask=align_mask, measure_mask=measure_mask)
+
+
+def _aligned_rmsd(
+    reference: torch.Tensor,
+    predicted: torch.Tensor,
+    *,
+    align_mask: torch.Tensor | None = None,
+    measure_mask: torch.Tensor | None = None,
+    paired: torch.Tensor | None = None,
+) -> torch.Tensor:
+    r"""Measure RMSD from validated coordinates and optional boolean masks."""
+    finite = paired_observations(reference, predicted) if paired is None else paired
+    align = torch.ones_like(finite) if align_mask is None else align_mask
+    measure = align if measure_mask is None else measure_mask
+    finite, align, measure = torch.broadcast_tensors(finite, align, measure)
+    # Give the SVD finite inputs even for invalid batch items, which are masked in the result.
+    aligned = align_coordinates(reference, predicted, finite & align)
+    score = measured_rmsd(aligned, predicted, measure, finite)
+    valid_fit = align.any(dim=-1) & (finite | ~align).all(dim=-1)
+    return score.masked_fill(~valid_fit, float("nan"))
 
 
 def aligned_rmsd(
@@ -282,7 +376,6 @@ def aligned_rmsd(
     the shared subset-RMSD operation used for design-, target-, and
     target-aligned RMSDs.
     """
-
     reference = np.asarray(reference)
     predicted = np.asarray(predicted)
     num_points = reference.shape[0]
@@ -297,8 +390,9 @@ def aligned_rmsd(
 
     align_weight = np.asarray(weights, dtype=np.float64) * np.asarray(align_mask, dtype=np.bool_)
     aligned = _aligned_coordinates(reference, predicted, align_weight)
-    measured_weight = np.asarray(measure_weights, dtype=np.float64) * np.asarray(measure_mask, dtype=np.bool_)
-    squared_distance = np.sum(np.square(predicted - aligned), axis=-1)
+    measured = np.broadcast_to(np.asarray(measure_mask, dtype=np.bool_), (num_points,))
+    measured_weight = np.broadcast_to(np.asarray(measure_weights, dtype=np.float64), (num_points,))[measured]
+    squared_distance = np.sum(np.square(predicted[measured] - aligned[measured]), axis=-1)
     return float(np.sqrt(np.sum(squared_distance * measured_weight) / np.sum(measured_weight)))
 
 
@@ -315,7 +409,6 @@ def lddt(
     Pairs whose reference distance is below ``cutoff`` are scored at the 0.5,
     1, 2, and 4 Å thresholds.  The identity is always excluded.
     """
-
     reference = np.asarray(reference)
     predicted = np.asarray(predicted)
     reference_distance = np.linalg.norm(reference[:, None] - reference[None, :], axis=-1)
@@ -335,10 +428,7 @@ def lddt(
 
 
 def structure_tm_scores(first: NDArray, second: NDArray) -> tuple[float, float]:
-    r"""
-    Return shared RMSD-aligned and structural-homology-aligned TM scores.
-    """
-
+    r"""Return shared RMSD-aligned and structural-homology-aligned TM scores."""
     first_atoms = _ca_atom_array(first)
     second_atoms = _ca_atom_array(second)
     homology_score = 0.0

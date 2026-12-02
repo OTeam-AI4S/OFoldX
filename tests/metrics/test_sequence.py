@@ -23,7 +23,7 @@ import pytest
 import torch
 from danling import NestedTensor
 
-from ofoldx.metrics import sequence_isoelectric_point, sequence_nll
+from ofoldx.metrics import sequence_alignment_score, sequence_isoelectric_point, sequence_nll
 
 
 def test_sequence_nll_broadcasts_source_over_candidate_axes() -> None:
@@ -73,6 +73,23 @@ def test_sequence_nll_all_unobserved_scope_has_zero_log_probability_gradient() -
     result = sequence_nll(values, torch.tensor([0, 0]), torch.tensor([False, False]))
     assert result.isnan()
     torch.testing.assert_close(torch.autograd.grad(result, values)[0], torch.zeros_like(values))
+
+
+def test_sequence_nll_empty_vocabulary_only_allows_excluded_tokens() -> None:
+    values = torch.empty(2, 0, requires_grad=True)
+    tokens = torch.tensor([-1, -1])
+    result = sequence_nll(values, tokens, torch.tensor([False, False]))
+    assert result.isnan()
+    torch.testing.assert_close(torch.autograd.grad(result, values)[0], torch.zeros_like(values))
+    with pytest.raises(ValueError, match="scored sequence tokens are outside the vocabulary"):
+        sequence_nll(values, tokens, torch.tensor([True, False]))
+
+
+@pytest.mark.parametrize(
+    ("first", "second", "score"), [("AAAA", "ZZAAAAQ", 1 / 7), ("A😀BC:Y", "ABC:Y:ZZ", 3 / 7), ("R", "", -1.0)]
+)
+def test_sequence_alignment_score_handles_gap_runs_and_ordered_chains(first, second, score) -> None:
+    assert sequence_alignment_score(first, second) == sequence_alignment_score(second, first) == score
 
 
 @pytest.mark.parametrize("sequence", ["D" * 100, "R" * 100, "ACDEFGHIKLMNPQRSTVWY"])
