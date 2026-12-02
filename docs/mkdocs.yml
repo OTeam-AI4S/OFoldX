@@ -30,6 +30,7 @@ nav:
   - Analysis: []
   - Results: []
   - Runners: []
+  - Benchmarks: []
   - API Reference: []
   - About:
       - License: about/license.md

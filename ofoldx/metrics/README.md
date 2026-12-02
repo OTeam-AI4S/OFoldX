@@ -3,6 +3,7 @@
 `ofoldx.metrics` computes biomolecular structure and sequence comparisons, chemical correspondences, confidence reductions, and diversity scores.
 Asymmetric comparison functions take `(predicted, reference, ...)` in that order; symmetric pairwise similarities take `(first, second, ...)`.
 The caller supplies the correspondence, observation mask, or molecular scope the metric needs, or uses `ofoldx.metrics.correspondence` to derive `Structure`-level atom and chain mappings.
+[FoldBench](../benchmarks/README.md) orchestrates benchmark suites over these metrics and summarizes the scores.
 
 ```python
 from ofoldx.metrics import sequence_recovery
