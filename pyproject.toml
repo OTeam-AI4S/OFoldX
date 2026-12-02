@@ -58,7 +58,7 @@ dependencies = [
   "safetensors>=0.6.1",
   "scipy",
   "tensordict>=0.12",
-  "torch>=2.5",
+  "torch>=2.8",
   "transformers",
   "zstandard",
 ]
