@@ -3,6 +3,7 @@
 `ofoldx.metrics` computes biomolecular structure and sequence comparisons, chemical correspondences, confidence reductions, and diversity scores.
 Asymmetric comparison functions take `(predicted, reference, ...)` in that order; symmetric pairwise similarities take `(first, second, ...)`.
 The caller supplies the correspondence, observation mask, or molecular scope the metric needs, or uses `ofoldx.metrics.correspondence` to derive `Structure`-level atom and chain mappings.
+[FoldBench](../benchmarks/README.md) orchestrates benchmark suites over these metrics and summarizes the scores.
 
 ```python
 from ofoldx.metrics import sequence_recovery
@@ -14,7 +15,7 @@ recovery = sequence_recovery("ACDF", "ACDE")  # 0.75
 
 Tensor coordinate scores take real coordinates in Å with shape `[..., N, 3]` on one device.
 A single reference broadcasts over a batch of predictions.
-Scores use float64 if any coordinate input is float64 and float32 otherwise.
+Scores use the promoted floating coordinate dtype (`float32` for integer-only inputs).
 
 - `aligned_rmsd` in [`ofoldx.metrics.superposition`][ofoldx.metrics.superposition] fits one selection and measures another. Missing selected coordinates or a fit that leaves the measurement ambiguous yield NaN.
 - `ligand_rmsd` in [`ofoldx.metrics.ligand`][ofoldx.metrics.ligand] fits paired receptor pocket atoms and measures the ligand pose (`return_scale=True` also returns the fit extent). Each observed reference ligand atom needs a prediction.
