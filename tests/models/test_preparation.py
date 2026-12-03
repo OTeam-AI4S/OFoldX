@@ -46,6 +46,7 @@ from ofoldx.functions.symmetry import symmetry_radial_axis, symmetry_rotation_te
 from ofoldx.models.alphafold3 import AlphaFold3Processor
 from ofoldx.models.chai1 import Chai1Processor
 from ofoldx.models.layout import LayoutTable, slot_map, token_layout
+from ofoldx.models.opendde1 import OpenDDE1Processor
 from ofoldx.models.openfold3 import OpenFold3Processor
 from ofoldx.models.protenix import ProtenixProcessor
 from ofoldx.models.preparation import (
@@ -290,6 +291,7 @@ class TestReferenceInputs:
             pytest.param(AlphaFold3Processor, True, id="alphafold3"),
             pytest.param(Chai1Processor, True, id="chai1"),
             pytest.param(OpenFold3Processor, True, id="openfold3"),
+            pytest.param(OpenDDE1Processor, False, id="opendde1"),
             pytest.param(ProtenixProcessor, False, id="protenix"),
         ],
     )
