@@ -47,6 +47,7 @@ from ofoldx.models.alphafold3 import AlphaFold3Processor
 from ofoldx.models.chai1 import Chai1Processor
 from ofoldx.models.layout import LayoutTable, slot_map, token_layout
 from ofoldx.models.mol1 import Mol1Processor
+from ofoldx.models.ofold import OFoldProcessor
 from ofoldx.models.opendde1 import OpenDDE1Processor
 from ofoldx.models.opendde2 import OpenDDE2Processor
 from ofoldx.models.openfold3 import OpenFold3Processor
@@ -294,6 +295,7 @@ class TestReferenceInputs:
             pytest.param(Chai1Processor, True, id="chai1"),
             pytest.param(OpenFold3Processor, True, id="openfold3"),
             pytest.param(Mol1Processor, False, id="mol1"),
+            pytest.param(OFoldProcessor, False, id="ofold"),
             pytest.param(OpenDDE1Processor, False, id="opendde1"),
             pytest.param(OpenDDE2Processor, False, id="opendde2"),
             pytest.param(ProtenixProcessor, False, id="protenix"),
@@ -310,6 +312,16 @@ class TestReferenceInputs:
         assert (task.context.slots.atom >= start).any() == retained
         if retained:
             assert task.context.record.records.counts()["prepare_unknown_element"] == 1
+
+    def test_attachment_order(self, peptide):
+        structure = peptide("ALA", "GLY")
+        carbon = int(structure.system.atom_index([AtomSite("A", 0, "C")])[0])
+        target = rebuilt(
+            structure, atom_endpoint_state=(carbon, EndpointState.UNKNOWN), component_topology_complete=(0, False)
+        )
+        task = OFoldProcessor().prepare_input(target)
+        assert task.context.record.records.counts()["prepare_accepted_incomplete"] == 1
+        assert target.system.atom_endpoint_state[carbon] == EndpointState.UNKNOWN
 
 
 class TestReferenceConformers:
