@@ -14,6 +14,7 @@ checkpoints, inputs and results.
 | [Boltz-2](boltz2)            | `fold`, `score`   | Molecular complex → structure or affinity              | [Hub](https://huggingface.co/oteam/boltz2)               |
 | [ESMFold2](esmfold2)         | `fold`, `design`  | Molecular input / binder target → structure / sequence | [Hub](https://huggingface.co/oteam/esmfold2)             |
 | [Protenix](protenix)         | `fold`            | Molecular system + evidence → all-atom structure       | [Hub](https://huggingface.co/oteam/protenix)             |
+| [OFold](ofold)               | `fold`            | Molecular system + evidence → all-atom structure       | [Model card](ofold)                                      |
 | [OFoldNA](ofoldna)           | `fold`            | Nucleic acid or complex → structure + confidence          | [Hub](https://huggingface.co/oteam/ofoldna)              |
 | [RFdiffusion](rfdiffusion)   | `design`          | Contigs + optional motifs → protein backbone           | [Hub](https://huggingface.co/oteam/rfdiffusion-base)     |
 | [ODesign](odesign)           | `design`          | Molecular context → polymer or ligand designs          | [Hub](https://huggingface.co/oteam/odesign-protein-flex) |
