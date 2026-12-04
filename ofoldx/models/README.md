@@ -9,7 +9,11 @@ Each family guide describes the scientific method, available checkpoints, inputs
 | ---------------------------- | ----------------- | --------------------------------------------------------- | -------------------------------------------------------- |
 | [AlphaFold 2](alphafold2)    | `fold`            | Protein system + MSA/templates → structure                | [Hub](https://huggingface.co/oteam/alphafold2)           |
 | [AlphaFold 3](alphafold3)    | `fold`            | Molecular system + evidence → all-atom structure          | [Model card](alphafold3)                                 |
+| [Mol-1](mol1)                | `fold`            | Molecular system + evidence → all-atom structure          | [Hub](https://huggingface.co/oteam/mol1)                 |
 | [Protenix](protenix)         | `fold`            | Molecular system + evidence → all-atom structure          | [Hub](https://huggingface.co/oteam/protenix)             |
+| [OFold](ofold)               | `fold`            | Molecular system + evidence → all-atom structure          | [Hub](https://huggingface.co/oteam/ofold-medium)         |
+| [OpenDDE v1](opendde1)       | `fold`            | Molecular system + evidence → all-atom structure          | [Hub](https://huggingface.co/oteam/opendde1)             |
+| [OpenDDE v2](opendde2)       | `fold`            | Molecular system + evidence → all-atom structure          | [Model card](opendde2)                                   |
 | [OpenFold3](openfold3)       | `fold`            | Molecular system + evidence → all-atom structure          | [Model card](openfold3)                                  |
 | [ProteinMPNN](proteinmpnn)   | `design`, `score` | Protein backbone → sequence or sequence NLL               | [Hub](https://huggingface.co/oteam/proteinmpnn)          |
 | [LigandMPNN](ligandmpnn)     | `design`, `score` | Backbone + atomic context → sequence or NLL               | [Hub](https://huggingface.co/oteam/ligandmpnn)           |
