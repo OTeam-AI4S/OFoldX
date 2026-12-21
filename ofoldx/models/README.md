@@ -34,6 +34,7 @@ Each family guide describes the scientific method, available checkpoints, inputs
 | [RoseTTAFold2](rosettafold2)  | `fold`            | Protein system + MSA/templates → structure                | [Hub](https://huggingface.co/oteam/rosettafold2)         |
 | [RoseTTAFold2NA](rosettafoldna) | `fold`          | Protein/nucleic-acid system + MSA/templates → structure   | [Hub](https://huggingface.co/oteam/rosettafoldna)        |
 | [RoseTTAFold3](rosettafold3)  | `fold`            | Molecular system + evidence → all-atom structure          | [Hub](https://huggingface.co/oteam/rosettafold3)         |
+| [RFdiffusion All-Atom](rfdiffusionaa) | `design`  | Protein–ligand target → ligand-coordinated protein backbone | [Hub](https://huggingface.co/oteam/rfdiffusionaa)      |
 
 The Hub links point to OFoldX checkpoint repositories.
 AlphaFold 3, OpenDDE v2, and Protenix-v2 use locally converted parameters.
