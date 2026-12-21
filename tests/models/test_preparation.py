@@ -44,6 +44,7 @@ from ofoldx.errors import (
 )
 from ofoldx.functions.symmetry import symmetry_radial_axis, symmetry_rotation_tensor
 from ofoldx.models.alphafold3 import AlphaFold3Processor
+from ofoldx.models.bioemu2 import BioEmu2Processor
 from ofoldx.models.boltz1 import Boltz1Processor
 from ofoldx.models.boltz2 import Boltz2Processor
 from ofoldx.models.boltzgen import BoltzGenProcessor
@@ -302,6 +303,7 @@ class TestReferenceInputs:
         ("processor", "retained"),
         [
             pytest.param(AlphaFold3Processor, True, id="alphafold3"),
+            pytest.param(BioEmu2Processor, True, id="bioemu2"),
             pytest.param(Boltz1Processor, True, id="boltz1"),
             pytest.param(Boltz2Processor, True, id="boltz2"),
             pytest.param(BoltzGenProcessor, True, id="boltzgen"),
