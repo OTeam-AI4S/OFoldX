@@ -31,6 +31,7 @@ Each family guide describes the scientific method, available checkpoints, inputs
 | [RoseTTAFold All-Atom](rosettafoldaa) | `fold`    | Molecular system + MSA/templates → all-atom structure    | [Model card](rosettafoldaa)                              |
 | [RoseTTAFold2](rosettafold2)  | `fold`            | Protein system + MSA/templates → structure                | [Model card](rosettafold2)                               |
 | [RoseTTAFold2NA](rosettafoldna) | `fold`          | Protein/nucleic-acid system + MSA/templates → structure   | [Model card](rosettafoldna)                              |
+| [RoseTTAFold3](rosettafold3)  | `fold`            | Molecular system + evidence → all-atom structure          | [Model card](rosettafold3)                               |
 
 The Hub links point to OFoldX checkpoint repositories.
 AlphaFold 3, OpenDDE v2, and Protenix-v2 use locally converted parameters.
