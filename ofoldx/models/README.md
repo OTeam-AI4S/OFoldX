@@ -29,6 +29,7 @@ Each family guide describes the scientific method, available checkpoints, inputs
 | [Chai-1](chai1)             | `fold`            | Molecular system + evidence → all-atom structure          | [Model card](chai1)                                      |
 | [ESMFold v1](esmfold)        | `fold`            | Protein sequence → structure                              | [Model card](esmfold)                                    |
 | [RoseTTAFold2](rosettafold2)  | `fold`            | Protein system + MSA/templates → structure                | [Model card](rosettafold2)                               |
+| [RoseTTAFold2NA](rosettafoldna) | `fold`          | Protein/nucleic-acid system + MSA/templates → structure   | [Model card](rosettafoldna)                              |
 
 The Hub links point to OFoldX checkpoint repositories.
 AlphaFold 3, OpenDDE v2, and Protenix-v2 use locally converted parameters.
