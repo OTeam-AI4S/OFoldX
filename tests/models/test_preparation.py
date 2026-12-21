@@ -58,6 +58,7 @@ from ofoldx.models.opendde1 import OpenDDE1Processor
 from ofoldx.models.opendde2 import OpenDDE2Processor
 from ofoldx.models.openfold3 import OpenFold3Processor
 from ofoldx.models.protenix import ProtenixProcessor
+from ofoldx.models.rosettafold3 import RosettaFold3Processor
 from ofoldx.models.rosettafoldaa import RosettaFoldAAProcessor
 from ofoldx.models.preparation import (
     ConformerSource,
@@ -305,6 +306,7 @@ class TestReferenceInputs:
             pytest.param(Chai1Processor, True, id="chai1"),
             pytest.param(EsmFold2Processor, True, id="esmfold2"),
             pytest.param(OpenFold3Processor, True, id="openfold3"),
+            pytest.param(RosettaFold3Processor, False, id="rosettafold3"),
             pytest.param(RosettaFoldAAProcessor, True, id="rosettafoldaa"),
             pytest.param(Mol1Processor, False, id="mol1"),
             pytest.param(OFAntibodyProcessor, False, id="ofantibody"),
