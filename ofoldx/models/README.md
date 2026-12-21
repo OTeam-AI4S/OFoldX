@@ -18,6 +18,7 @@ Each family guide describes the scientific method, available checkpoints, inputs
 | [OFoldNA](ofoldna)           | `fold`            | Nucleic acid or complex → structure + confidence          | [Hub](https://huggingface.co/oteam/ofoldna)              |
 | [OpenDDE v1](opendde1)       | `fold`            | Molecular system + evidence → all-atom structure          | [Hub](https://huggingface.co/oteam/opendde1)             |
 | [OpenDDE v2](opendde2)       | `fold`            | Molecular system + evidence → all-atom structure          | [Model card](opendde2)                                   |
+| [ImmuneBuilder](immunebuilder) | `fold`          | Immune-receptor sequence → all-atom structure + errors    | [Hub](https://huggingface.co/oteam/abodybuilder2)        |
 | [OpenFold3](openfold3)       | `fold`            | Molecular system + evidence → all-atom structure          | [Model card](openfold3)                                  |
 | [RhoFold+](rhofold)          | `fold`            | RNA sequence + MSA → structure + confidence               | [Model card](rhofold)                                    |
 | [RFdiffusion](rfdiffusion)   | `design`          | Contigs + optional motifs → protein backbone              | [Hub](https://huggingface.co/oteam/rfdiffusion-base)     |
