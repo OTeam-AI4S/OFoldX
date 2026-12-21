@@ -23,6 +23,7 @@ Each family guide describes the scientific method, available checkpoints, inputs
 | [NA-MPNN](nampnn)            | `design`, `score` | Protein/DNA/RNA backbone → sequence or NLL                | [Hub](https://huggingface.co/oteam/nampnn)               |
 | [MPNN Packer](mpnn_packer)   | `pack`            | Protein backbone + sequence → side-chain coordinates      | [Hub](https://huggingface.co/oteam/mpnn-packer)          |
 | [Chai-1](chai1)             | `fold`            | Molecular system + evidence → all-atom structure          | [Model card](chai1)                                      |
+| [ESMFold v1](esmfold)        | `fold`            | Protein sequence → structure                              | [Model card](esmfold)                                    |
 
 The Hub links point to OFoldX checkpoint repositories.
 AlphaFold 3, OpenDDE v2, and Protenix-v2 use locally converted parameters.
