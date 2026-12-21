@@ -19,6 +19,7 @@ Each family guide describes the scientific method, available checkpoints, inputs
 | [OpenDDE v1](opendde1)       | `fold`            | Molecular system + evidence → all-atom structure          | [Hub](https://huggingface.co/oteam/opendde1)             |
 | [OpenDDE v2](opendde2)       | `fold`            | Molecular system + evidence → all-atom structure          | [Model card](opendde2)                                   |
 | [OpenFold3](openfold3)       | `fold`            | Molecular system + evidence → all-atom structure          | [Model card](openfold3)                                  |
+| [RhoFold+](rhofold)          | `fold`            | RNA sequence + MSA → structure + confidence               | [Model card](rhofold)                                    |
 | [OFAntibody](ofantibody)     | `design`          | Antigen–antibody complex → antibody backbone + confidence | [Hub](https://huggingface.co/oteam/ofantibody)           |
 | [BoltzGen](boltzgen)         | `design`          | Binder specification → ranked molecular designs           | [Hub](https://huggingface.co/oteam/boltzgen)             |
 | [ProteinMPNN](proteinmpnn)   | `design`, `score` | Protein backbone → sequence or sequence NLL               | [Hub](https://huggingface.co/oteam/proteinmpnn)          |
