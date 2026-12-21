@@ -19,6 +19,7 @@ Each family guide describes the scientific method, available checkpoints, inputs
 | [OpenDDE v1](opendde1)       | `fold`            | Molecular system + evidence → all-atom structure          | [Hub](https://huggingface.co/oteam/opendde1)             |
 | [OpenDDE v2](opendde2)       | `fold`            | Molecular system + evidence → all-atom structure          | [Model card](opendde2)                                   |
 | [BioEmu](bioemu)             | `fold`            | Protein sequence + embeddings → conformational ensemble   | [Model card](bioemu)                                     |
+| [BioEmu2](bioemu2)           | `fold`            | Molecular system → conformational ensemble or propagation | [Model card](bioemu2)                                    |
 | [ImmuneBuilder](immunebuilder) | `fold`          | Immune-receptor sequence → all-atom structure + errors    | [Hub](https://huggingface.co/oteam/abodybuilder2)        |
 | [OpenFold3](openfold3)       | `fold`            | Molecular system + evidence → all-atom structure          | [Model card](openfold3)                                  |
 | [RhoFold+](rhofold)          | `fold`            | RNA sequence + MSA → structure + confidence               | [Model card](rhofold)                                    |
