@@ -39,6 +39,7 @@ from ofoldx.errors import ContradictionError, InsufficientInformationError, Inva
 from ofoldx.functions.symmetry import symmetry_radial_axis, symmetry_rotation_tensor
 from ofoldx.models.alphafold3 import AlphaFold3Processor
 from ofoldx.models.layout import LayoutTable, slot_map, token_layout
+from ofoldx.models.openfold3 import OpenFold3Processor
 from ofoldx.models.preparation import (
     ConformerSource,
     GatingPolicy,
@@ -206,6 +207,7 @@ class TestReferenceInputs:
         ("processor", "retained"),
         [
             pytest.param(AlphaFold3Processor, True, id="alphafold3"),
+            pytest.param(OpenFold3Processor, True, id="openfold3"),
         ],
     )
     def test_unknown_ligand_element(self, peptide, processor, retained):
