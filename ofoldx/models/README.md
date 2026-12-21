@@ -28,6 +28,7 @@ Each family guide describes the scientific method, available checkpoints, inputs
 | [MPNN Packer](mpnn_packer)   | `pack`            | Protein backbone + sequence → side-chain coordinates      | [Hub](https://huggingface.co/oteam/mpnn-packer)          |
 | [Chai-1](chai1)             | `fold`            | Molecular system + evidence → all-atom structure          | [Model card](chai1)                                      |
 | [ESMFold v1](esmfold)        | `fold`            | Protein sequence → structure                              | [Model card](esmfold)                                    |
+| [RoseTTAFold All-Atom](rosettafoldaa) | `fold`    | Molecular system + MSA/templates → all-atom structure    | [Model card](rosettafoldaa)                              |
 | [RoseTTAFold2](rosettafold2)  | `fold`            | Protein system + MSA/templates → structure                | [Model card](rosettafold2)                               |
 | [RoseTTAFold2NA](rosettafoldna) | `fold`          | Protein/nucleic-acid system + MSA/templates → structure   | [Model card](rosettafoldna)                              |
 
